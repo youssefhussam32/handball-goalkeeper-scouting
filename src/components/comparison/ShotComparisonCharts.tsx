@@ -1,5 +1,6 @@
 
 import { Activity } from "lucide-react";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 import {
   Bar,
@@ -27,12 +28,14 @@ type ShotComparisonChartsProps = {
 export default function ShotComparisonCharts({
   chartData,
 }: ShotComparisonChartsProps) {
+  const { t } = useLanguage();
+
   return (
-    <section aria-label="Shot type charts">
+    <section aria-label={t("Shot type charts")}>
       <div className="mb-3 flex items-center gap-2">
         <Activity size={17} className="text-slate-400" />
         <h2 className="text-sm font-semibold text-slate-700">
-          Shot breakdown
+          {t("Shot breakdown")}
         </h2>
       </div>
 
@@ -41,10 +44,10 @@ export default function ShotComparisonCharts({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-3">
             <h3 className="font-semibold text-slate-900">
-              Saves by shot type
+              {t("Saves by shot type")}
             </h3>
             <p className="mt-1 text-sm text-slate-500">
-              Compare stops across each shooting position.
+              {t("Compare stops across each shooting position.")}
             </p>
           </div>
 
@@ -94,7 +97,7 @@ export default function ShotComparisonCharts({
 
                 <Bar
                   dataKey="matchASaves"
-                  name="Match A"
+                  name={t("Match A")}
                   fill="#3b82f6"
                   radius={[5, 5, 0, 0]}
                   maxBarSize={36}
@@ -102,7 +105,7 @@ export default function ShotComparisonCharts({
 
                 <Bar
                   dataKey="matchBSaves"
-                  name="Match B"
+                  name={t("Match B")}
                   fill="#8b5cf6"
                   radius={[5, 5, 0, 0]}
                   maxBarSize={36}
@@ -116,10 +119,10 @@ export default function ShotComparisonCharts({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-3">
             <h3 className="font-semibold text-slate-900">
-              Goals by shot type
+              {t("Goals by shot type")}
             </h3>
             <p className="mt-1 text-sm text-slate-500">
-              Compare goals conceded from each position.
+              {t("Compare goals conceded from each position.")}
             </p>
           </div>
 
@@ -169,7 +172,7 @@ export default function ShotComparisonCharts({
 
                 <Bar
                   dataKey="matchAGoals"
-                  name="Match A"
+                  name={t("Match A")}
                   fill="#3b82f6"
                   radius={[5, 5, 0, 0]}
                   maxBarSize={36}
@@ -177,7 +180,7 @@ export default function ShotComparisonCharts({
 
                 <Bar
                   dataKey="matchBGoals"
-                  name="Match B"
+                  name={t("Match B")}
                   fill="#8b5cf6"
                   radius={[5, 5, 0, 0]}
                   maxBarSize={36}

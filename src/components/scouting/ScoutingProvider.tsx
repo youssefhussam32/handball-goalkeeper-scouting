@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -24,6 +23,8 @@ import {
   type ScoutingContextValue,
 } from "./ScoutingContext";
 
+const HALF_DURATION = 30 * 60;
+
 export function ScoutingProvider({ children }: PropsWithChildren) {
   // Match and goalkeeper selection
   const [activeMatch, setActiveMatchState] = useState<Match | null>(null);
@@ -41,6 +42,13 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
 
   const startTimestamp = useRef<number | null>(null);
   const baseElapsedTime = useRef(0);
+
+  // Separate timer values for each half.
+  const halfElapsed = useRef<Record<1 | 2, number>>({
+    1: 0,
+    2: 0,
+  });
+
   const eventsRequestId = useRef(0);
 
   // Load the most recently created match on startup.
@@ -96,11 +104,18 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     };
   }, [activeMatch?.id]);
 
-  // Reset the timer when changing matches.
+  // Reset both halves when changing matches.
   useEffect(() => {
     setIsRunning(false);
+
     startTimestamp.current = null;
     baseElapsedTime.current = 0;
+
+    halfElapsed.current = {
+      1: 0,
+      2: 0,
+    };
+
     setElapsedTime(0);
     setCurrentHalf(1);
   }, [activeMatch?.id]);
@@ -141,16 +156,31 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     void loadEvents();
   }, [loadEvents]);
 
-  // Update the timer every 250 milliseconds.
+  // Update timer and automatically stop at 30 minutes.
   useEffect(() => {
     if (!isRunning) return;
 
     const interval = window.setInterval(() => {
-      setElapsedTime(getCurrentTime());
+      const currentTime = getCurrentTime();
+
+      if (currentTime >= HALF_DURATION) {
+        halfElapsed.current[currentHalf] = HALF_DURATION;
+
+        baseElapsedTime.current = HALF_DURATION;
+        startTimestamp.current = null;
+
+        setElapsedTime(HALF_DURATION);
+        setIsRunning(false);
+
+        return;
+      }
+
+      halfElapsed.current[currentHalf] = currentTime;
+      setElapsedTime(currentTime);
     }, 250);
 
     return () => window.clearInterval(interval);
-  }, [isRunning, getCurrentTime]);
+  }, [isRunning, getCurrentTime, currentHalf]);
 
   // Safely select a different match.
   const selectMatch = async (match: Match) => {
@@ -179,9 +209,16 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setActiveMatchState(match);
   };
 
-  // Start the current half.
+  // Start or resume the current half.
   const startMatch = () => {
-    if (isRunning || !activeMatch?.id || !selectedGoalkeeper?.id) return;
+    if (
+      isRunning ||
+      !activeMatch?.id ||
+      !selectedGoalkeeper?.id ||
+      elapsedTime >= HALF_DURATION
+    ) {
+      return;
+    }
 
     baseElapsedTime.current = elapsedTime;
     startTimestamp.current = Date.now();
@@ -189,7 +226,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setIsRunning(true);
   };
 
-  // Start the second half.
+  // Start the second half at ANY time.
   const startSecondHalf = () => {
     if (
       isRunning ||
@@ -200,20 +237,52 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       return;
     }
 
+    // Preserve first-half time.
+    halfElapsed.current[1] = Math.min(
+      elapsedTime,
+      HALF_DURATION
+    );
+
+    // Restore second-half time.
+    const secondHalfTime = halfElapsed.current[2];
+
     setCurrentHalf(2);
-    setElapsedTime(0);
+    setElapsedTime(secondHalfTime);
 
-    baseElapsedTime.current = 0;
-    startTimestamp.current = Date.now();
+    baseElapsedTime.current = secondHalfTime;
+    startTimestamp.current = null;
 
-    setIsRunning(true);
+    // Switch to the second half paused.
+    setIsRunning(false);
+  };
+
+  // Return to the first half.
+  const returnToFirstHalf = () => {
+    const currentTime = Math.min(
+      isRunning ? getCurrentTime() : elapsedTime,
+      HALF_DURATION
+    );
+
+    halfElapsed.current[currentHalf] = currentTime;
+
+    startTimestamp.current = null;
+    baseElapsedTime.current = halfElapsed.current[1];
+
+    setIsRunning(false);
+    setCurrentHalf(1);
+    setElapsedTime(halfElapsed.current[1]);
   };
 
   // Pause the current half.
   const pauseMatch = () => {
     if (!isRunning) return;
 
-    const currentTime = getCurrentTime();
+    const currentTime = Math.min(
+      getCurrentTime(),
+      HALF_DURATION
+    );
+
+    halfElapsed.current[currentHalf] = currentTime;
 
     baseElapsedTime.current = currentTime;
     startTimestamp.current = null;
@@ -222,9 +291,11 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setIsRunning(false);
   };
 
-  // Reset the current half's timer.
+  // Reset only the current half.
   const resetTimer = () => {
     if (isRunning) return;
+
+    halfElapsed.current[currentHalf] = 0;
 
     baseElapsedTime.current = 0;
     startTimestamp.current = null;
@@ -308,7 +379,6 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       }
     );
 
-    // Update the current match's goalkeeper list.
     if (goalkeeperId === selectedGoalkeeper?.id) {
       eventsRequestId.current += 1;
       setEvents([]);
@@ -328,7 +398,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     }
   };
 
-  // Delete a match and all its goalkeepers and scouting events.
+  // Delete a match and all related data.
   const deleteMatch = async (matchId: number) => {
     if (isRunning) {
       throw new Error("Pause the match timer before deleting a match.");
@@ -357,7 +427,6 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       }
     );
 
-    // Clear active state if the deleted match was selected.
     if (activeMatch?.id === matchId) {
       eventsRequestId.current += 1;
 
@@ -368,7 +437,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     }
   };
 
-  // Delete all matches and all related scouting data.
+  // Delete all matches and related data.
   const deleteAllMatches = async () => {
     if (isRunning) {
       throw new Error("Pause the match timer before deleting all history.");
@@ -394,7 +463,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setEvents([]);
   };
 
-  // Record an event for the selected goalkeeper.
+  // Record events even when the timer is stopped or has reached 30 minutes.
   const recordEvent = async (
     shotType: ShotType,
     action: ScoutingAction
@@ -403,10 +472,15 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       throw new Error("Select a match and goalkeeper before recording events.");
     }
 
+    const currentTime = Math.min(
+      getCurrentTime(),
+      HALF_DURATION
+    );
+
     const event: ScoutingEvent = {
       matchId: activeMatch.id,
       goalkeeperId: selectedGoalkeeper.id,
-      time: Math.floor(getCurrentTime()),
+      time: Math.floor(currentTime),
       half: currentHalf,
       shotType,
       action,
@@ -428,7 +502,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     await loadEvents();
   };
 
-  // Calculate statistics for the selected goalkeeper.
+  // Calculate statistics.
   const totalPoints = events.reduce(
     (total, event) => total + event.points,
     0
@@ -466,6 +540,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
 
     startMatch,
     startSecondHalf,
+    returnToFirstHalf,
     pauseMatch,
     resetTimer,
 

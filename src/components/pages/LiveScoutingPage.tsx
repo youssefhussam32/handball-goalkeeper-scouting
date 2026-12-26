@@ -1,10 +1,12 @@
-
 import EventsTable from "../scouting/EventsTable";
 import MatchTimer from "../scouting/MatchTimer";
 import ScoutingButtons from "../scouting/ScoutingButtons";
 import { useScouting } from "../scouting/ScoutingContext";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 export default function LiveScoutingPage() {
+  const { t } = useLanguage();
+
   const {
     activeMatch,
     goalkeepers,
@@ -17,6 +19,7 @@ export default function LiveScoutingPage() {
     totalPoints,
     startMatch,
     startSecondHalf,
+    returnToFirstHalf,
     pauseMatch,
     resetTimer,
     recordEvent,
@@ -27,26 +30,72 @@ export default function LiveScoutingPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">
-          Handball Scouting ERP
-        </p>
+      {/* Header */}
+      <header className="relative isolate mb-6 overflow-hidden rounded-2xl border border-blue-900/20 bg-[#102d58] px-5 py-7 text-center shadow-xl shadow-blue-950/20">
+        <div className="absolute inset-0 -z-20 bg-gradient-to-br from-[#102f67] via-[#174a91] to-[#0b1d3b]" />
 
-        <h1 className="mt-1 text-3xl font-bold text-gray-900">
-          Live Goalkeeper Scouting
-        </h1>
+        <div
+          className="absolute inset-0 -z-10 bg-gradient-to-br from-[#ef4444] via-[#c51e40] to-[#80132e]"
+          style={{
+            clipPath: "polygon(76% 0, 100% 0, 100% 100%, 56% 100%)",
+          }}
+        />
 
-        <p className="mt-1 text-gray-500">
-          Record goalkeeper performance during the match.
-        </p>
+        <div
+          className="absolute inset-0 -z-10 bg-white/10"
+          style={{
+            clipPath: "polygon(72% 0, 76% 0, 56% 100%, 52% 100%)",
+          }}
+        />
+
+        <div className="pointer-events-none absolute -left-12 -top-16 h-40 w-40 rounded-full bg-blue-300/20 blur-3xl" />
+
+        <div className="pointer-events-none absolute -bottom-16 right-0 h-40 w-40 rounded-full bg-red-300/20 blur-3xl" />
+
+        <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full border border-white/10" />
+
+        <div className="pointer-events-none absolute -right-4 -top-10 h-36 w-36 rounded-full border border-white/10" />
+
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage:
+              "linear-gradient(rgba(255,255,255,.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.6) 1px, transparent 1px)",
+            backgroundSize: "25px 25px",
+          }}
+        />
+
+        <div className="absolute left-0 top-0 h-[3px] w-full bg-gradient-to-r from-blue-300 via-white to-red-300" />
+
+        <div className="relative">
+          <h1 className="text-2xl font-black tracking-tight text-white drop-shadow-lg sm:text-3xl md:text-4xl">
+            {t("Live Goalkeeper Scouting")}
+          </h1>
+
+          <p className="mx-auto mt-3 max-w-xl text-sm font-medium leading-6 text-white/80 sm:text-base">
+            {t("Record goalkeeper performance during the match.")}
+          </p>
+
+          <div className="mx-auto mt-5 flex w-40 items-center gap-1.5">
+            <div className="h-[3px] flex-1 rounded-full bg-blue-300" />
+            <div className="h-2.5 w-2.5 rotate-45 border border-white bg-white" />
+            <div className="h-[3px] w-8 rounded-full bg-white/70" />
+            <div className="h-2.5 w-2.5 rotate-45 border border-white bg-white" />
+            <div className="h-[3px] flex-1 rounded-full bg-red-300" />
+          </div>
+        </div>
+
+        <div className="absolute bottom-0 left-0 h-1 w-full bg-gradient-to-r from-blue-400 via-white to-red-500" />
       </header>
 
       {/* Active Match */}
       <section className="rounded-xl border bg-white p-4 shadow-sm">
-        <p className="text-sm text-gray-500">Active Match</p>
+        <p className="text-sm text-gray-500">{t("Active Match")}</p>
+
         <h2 className="mt-1 text-xl font-bold text-gray-900">
-          {activeMatch?.matchName ?? "No match selected"}
+          {activeMatch?.matchName ?? t("No match selected")}
         </h2>
+
         {activeMatch && (
           <p className="mt-1 text-sm text-gray-500">
             {activeMatch.homeTeam} vs {activeMatch.awayTeam}
@@ -60,7 +109,7 @@ export default function LiveScoutingPage() {
           htmlFor="goalkeeper"
           className="mb-2 block text-sm font-semibold text-gray-700"
         >
-          Select Goalkeeper
+          {t("Select Goalkeeper")}
         </label>
 
         <select
@@ -77,7 +126,7 @@ export default function LiveScoutingPage() {
           className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
         >
           {goalkeepers.length === 0 ? (
-            <option value="">No goalkeepers registered</option>
+            <option value="">{t("No goalkeepers registered")}</option>
           ) : (
             goalkeepers.map((goalkeeper) => (
               <option key={goalkeeper.id} value={goalkeeper.id}>
@@ -89,17 +138,19 @@ export default function LiveScoutingPage() {
 
         {selectedGoalkeeper && (
           <p className="mt-3 text-sm text-blue-700">
-            Currently scouting:{" "}
+            {t("Currently scouting:")}{" "}
             <strong>{selectedGoalkeeper.name}</strong>
             {" "} (#{selectedGoalkeeper.jerseyNumber})
           </p>
         )}
       </section>
 
+      {/* Scouting Warning */}
       {!canScout && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          Create a match and register at least one goalkeeper in Match Info
-          before starting live scouting.
+          {t(
+            "Create a match and register at least one goalkeeper in Match Info before starting live scouting."
+          )}
         </div>
       )}
 
@@ -114,35 +165,52 @@ export default function LiveScoutingPage() {
         />
 
         <div className="flex flex-col justify-center rounded-xl border bg-white p-5 shadow-sm">
-          <p className="text-sm text-gray-500">Goalkeeper Total Points</p>
+          <p className="text-sm text-gray-500">
+            {t("Goalkeeper Total Points")}
+          </p>
 
           <h2
-            className={`mt-2 text-5xl font-bold tabular-nums ${
-              totalPoints > 0
+            className={`mt-2 text-5xl font-bold tabular-nums ${totalPoints > 0
                 ? "text-green-600"
                 : totalPoints < 0
                   ? "text-red-600"
                   : "text-gray-900"
-            }`}
+              }`}
           >
             {totalPoints > 0 ? "+" : ""}
             {totalPoints}
           </h2>
 
           <p className="mt-2 text-sm text-gray-500">
-            {events.length} events recorded
+            {events.length} {t("events recorded")}
           </p>
         </div>
       </section>
 
       {/* Half Selection */}
-      <section className="rounded-xl border bg-white p-4">
+      <section className="rounded-xl border bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm text-gray-500">Current Half</p>
+            <p className="text-sm text-gray-500">{t("Current Half")}</p>
+
             <h2 className="text-xl font-bold text-gray-900">
-              {currentHalf === 1 ? "First Half" : "Second Half"}
+              {currentHalf === 1 ? t("First Half") : t("Second Half")}
             </h2>
+
+            {elapsedTime >= 10 && (
+              <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-green-200 bg-green-50 px-3 py-1.5">
+                <span className="h-2 w-2 rounded-full bg-green-500" />
+                <span className="text-xs font-bold uppercase tracking-wide text-green-700">
+                  {t("Half Completed")}
+                </span>
+              </div>
+            )}
+
+            {elapsedTime < 10 && (
+              <p className="mt-1 text-sm text-blue-600">
+                {t("Half in progress")}
+              </p>
+            )}
           </div>
 
           {currentHalf === 1 && (
@@ -152,21 +220,32 @@ export default function LiveScoutingPage() {
               disabled={isRunning || !canScout}
               className="min-h-11 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Start Second Half
+              {t("Start Second Half")}
+            </button>
+          )}
+
+          {currentHalf === 2 && (
+            <button
+              type="button"
+              onClick={returnToFirstHalf}
+              className="min-h-11 rounded-lg bg-red-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-700"
+            >
+              {t("Back to First Half")}
             </button>
           )}
         </div>
       </section>
-
       {/* Scouting Buttons */}
       <section>
         <div className="mb-3">
           <h2 className="text-xl font-bold text-gray-900">
-            Record Event
+            {t("Record Event")}
           </h2>
 
           <p className="text-sm text-gray-500">
-            Select the action. Points and time are recorded automatically.
+            {t(
+              "Select the action. Points and time are recorded automatically."
+            )}
           </p>
         </div>
 
@@ -174,7 +253,9 @@ export default function LiveScoutingPage() {
           <ScoutingButtons onRecord={recordEvent} />
         ) : (
           <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">
-            Scouting buttons will be available after selecting a goalkeeper.
+            {t(
+              "Scouting buttons will be available after selecting a goalkeeper."
+            )}
           </p>
         )}
       </section>

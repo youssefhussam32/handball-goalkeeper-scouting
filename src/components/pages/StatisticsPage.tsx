@@ -2,8 +2,10 @@
 import InfoCard from "../ui/InfoCard";
 import PageHeader from "../ui/PageHeader";
 import { useScouting } from "../scouting/ScoutingContext";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 export default function StatisticsPage() {
+  const { t } = useLanguage();
   const {
     activeMatch,
     selectedGoalkeeper,
@@ -127,18 +129,18 @@ export default function StatisticsPage() {
 
       {/* Active Match */}
       <section className="rounded-xl border bg-white p-4">
-        <p className="text-sm text-gray-500">Active Match</p>
+        <p className="text-sm text-gray-500">{t("Active Match")}</p>
 
         <h2 className="mt-1 text-lg font-bold text-gray-900">
-          {activeMatch?.matchName ?? "No match selected"}
+          {activeMatch?.matchName ?? t("No match selected")}
         </h2>
 
         <p className="mt-1 text-sm text-gray-500">
-          Goalkeeper:{" "}
+          {t("Goalkeeper")}:{" "}
           <strong>
             {selectedGoalkeeper
               ? `${selectedGoalkeeper.name} (#${selectedGoalkeeper.jerseyNumber})`
-              : "None selected"}
+              : t("None selected")}
           </strong>
         </p>
       </section>
@@ -147,12 +149,11 @@ export default function StatisticsPage() {
       <section>
         <div className="mb-4">
           <h2 className="text-lg font-bold text-gray-900">
-            Overall Performance
+            {t("Overall Performance")}
           </h2>
 
           <p className="mt-1 text-sm text-gray-500">
-            Combined performance across defensive saves, fastbreak
-            passes, and goalkeeper shots.
+            {t("Combined performance across defensive saves, fastbreak passes, and goalkeeper shots.")}
           </p>
         </div>
 
@@ -187,7 +188,7 @@ export default function StatisticsPage() {
       {/* Defensive Statistics */}
       <section>
         <h2 className="mb-4 text-lg font-bold text-gray-900">
-          Defensive Performance
+          {t("Defensive Performance")}
         </h2>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -211,18 +212,18 @@ export default function StatisticsPage() {
       {/* Shot Type Breakdown */}
       <section className="rounded-xl border bg-white p-5 shadow-sm">
         <h2 className="mb-4 text-lg font-bold text-gray-900">
-          Shot Type Breakdown
+          {t("Shot Type Breakdown")}
         </h2>
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[550px] text-left text-sm">
             <thead>
               <tr className="border-b bg-gray-50 text-gray-600">
-                <th className="p-3">Shot Type</th>
-                <th className="p-3">Attempts</th>
-                <th className="p-3">Saves</th>
-                <th className="p-3">Goals</th>
-                <th className="p-3">Points</th>
+                <th className="p-3">{t("Shot Type")}</th>
+                <th className="p-3">{t("Attempts")}</th>
+                <th className="p-3">{t("Saves")}</th>
+                <th className="p-3">{t("Goals")}</th>
+                <th className="p-3">{t("Points")}</th>
               </tr>
             </thead>
 
@@ -233,7 +234,7 @@ export default function StatisticsPage() {
                   className="border-b last:border-0"
                 >
                   <td className="p-3 font-semibold">
-                    {item.type}
+                    {t(item.type)}
                   </td>
 
                   <td className="p-3">{item.attempts}</td>
@@ -261,11 +262,11 @@ export default function StatisticsPage() {
       <section className="rounded-xl border bg-white p-5 shadow-sm">
         <div className="mb-4">
           <h2 className="text-lg font-bold text-gray-900">
-            Fastbreak Pass Breakdown
+            {t("Fastbreak Pass Breakdown")}
           </h2>
 
           <p className="mt-1 text-sm text-gray-500">
-            Goalkeeper outlet pass performance and teammate outcomes.
+            {t("Goalkeeper outlet pass performance and teammate outcomes.")}
           </p>
         </div>
 
@@ -307,8 +308,7 @@ export default function StatisticsPage() {
         </div>
 
         <p className="mt-4 text-xs text-gray-500">
-          Unsuccessful Outcomes = Player Doesn't Score + Miss Pass.
-          Success Rate = Player Scores ÷ Total Passes × 100.
+          {t("Unsuccessful Outcomes = Player Doesn't Score + Miss Pass. Success Rate = Player Scores ÷ Total Passes × 100.")}
         </p>
       </section>
 
@@ -316,11 +316,11 @@ export default function StatisticsPage() {
       <section className="rounded-xl border bg-white p-5 shadow-sm">
         <div className="mb-4">
           <h2 className="text-lg font-bold text-gray-900">
-            Goalkeeper Shot Breakdown
+            {t("Goalkeeper Shot Breakdown")}
           </h2>
 
           <p className="mt-1 text-sm text-gray-500">
-            Direct shooting performance by the goalkeeper.
+            {t("Direct shooting performance by the goalkeeper.")}
           </p>
         </div>
 
@@ -352,7 +352,7 @@ export default function StatisticsPage() {
         </div>
 
         <p className="mt-4 text-xs text-gray-500">
-          Success Rate = Goals Scored ÷ Total Goalkeeper Shots × 100.
+          {t("Success Rate = Goals Scored ÷ Total Goalkeeper Shots × 100.")}
         </p>
       </section>
     </div>

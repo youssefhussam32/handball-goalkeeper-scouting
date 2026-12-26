@@ -1,16 +1,8 @@
-
 import { useEffect, useMemo, useState } from "react";
-import {
-  Download,
-  FileSpreadsheet,
-  FileText,
-  LoaderCircle,
-} from "lucide-react";
+import { FileText, LoaderCircle } from "lucide-react";
 
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
-import Papa from "papaparse";
 
 import { db } from "../../db/database";
 
@@ -21,6 +13,7 @@ import type {
 } from "../../types/scouting";
 
 import PageHeader from "../ui/PageHeader";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 const shotTypes = ["9m", "7m", "6m", "Wing"] as const;
 
@@ -162,13 +155,17 @@ function calculateStatistics(events: ScoutingEvent[]) {
 }
 
 function safeFileName(value: string) {
-  return value
-    .trim()
-    .replace(/[^a-z0-9-_]+/gi, "-")
-    .replace(/^-+|-+$/g, "") || "match-report";
+  return (
+    value
+      .trim()
+      .replace(/[^a-z0-9-_]+/gi, "-")
+      .replace(/^-+|-+$/g, "") || "match-report"
+  );
 }
 
 export default function MatchReportsPage() {
+  const { t, direction } = useLanguage();
+
   const [matches, setMatches] = useState<Match[]>([]);
   const [goalkeepers, setGoalkeepers] = useState<Goalkeeper[]>([]);
   const [events, setEvents] = useState<ScoutingEvent[]>([]);
@@ -180,7 +177,6 @@ export default function MatchReportsPage() {
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [error, setError] = useState("");
 
-  // Load saved matches.
   useEffect(() => {
     let cancelled = false;
 
@@ -221,7 +217,6 @@ export default function MatchReportsPage() {
     };
   }, []);
 
-  // Load goalkeepers whenever the selected match changes.
   useEffect(() => {
     let cancelled = false;
 
@@ -261,7 +256,6 @@ export default function MatchReportsPage() {
     };
   }, [matchId]);
 
-  // Load scouting events for the selected goalkeeper.
   useEffect(() => {
     let cancelled = false;
 
@@ -330,7 +324,6 @@ export default function MatchReportsPage() {
     `${selectedMatch?.matchName ?? "match"}-${selectedGoalkeeper?.name ?? "goalkeeper"}`
   );
 
-  // Prepare detailed event rows used by all export formats.
   const eventRows = events.map((event, index) => ({
     "No.": index + 1,
     Half: event.half,
@@ -340,16 +333,49 @@ export default function MatchReportsPage() {
     Points: event.points,
   }));
 
-  // PDF export.
-  function exportPDF() {
-    if (!selectedMatch || !selectedGoalkeeper) return;
+  // PDF EXPORT - ENGLISH ONLY
 
-    const doc = new jsPDF();
-    const pageWidth = doc.internal.pageSize.getWidth();
+async function exportPDF() {
+  if (!selectedMatch || !selectedGoalkeeper) return;
+
+  const doc = new jsPDF();
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const fontName = "helvetica";
+
+  const tableStyles = {
+    font: fontName,
+    fontSize: 9,
+    cellPadding: 3,
+    halign: "left" as const,
+  };
+
+  const headStyles = {
+    fillColor: [30, 64, 175] as [number, number, number],
+    font: fontName,
+    halign: "left" as const,
+  };
+
+  try {
+    doc.setFont(fontName, "normal");
+    doc.setR2L(false);
+
+    // Section heading
+    const writeHeading = (title: string) => {
+      doc.setFont(fontName, "bold");
+      doc.setFontSize(16);
+      doc.setTextColor(30, 41, 59);
+      doc.text(title, 14, 22);
+    };
+
+    // --------------------------------
+    // PAGE 1: MATCH INFORMATION
+    // --------------------------------
 
     doc.setFontSize(20);
     doc.setTextColor(30, 64, 175);
-    doc.text("COURTSIDE", 14, 18);
+    doc.text("Handball Scouting ERP", 14, 18);
 
     doc.setFontSize(15);
     doc.setTextColor(30, 41, 59);
@@ -357,15 +383,18 @@ export default function MatchReportsPage() {
 
     doc.setFontSize(9);
     doc.setTextColor(100, 116, 139);
-    doc.text(
-      `Generated: ${new Date().toLocaleString()}`,
-      14,
-      35
-    );
+
+    const generatedDate = new Date().toLocaleString("en-US");
+    doc.text(`Generated: ${generatedDate}`, 14, 35);
+
+    doc.setFont(fontName, "bold");
+    doc.setFontSize(16);
+    doc.setTextColor(30, 41, 59);
+    doc.text("Match Information", 14, 49);
 
     autoTable(doc, {
-      startY: 42,
-      head: [["Match Information", "Details"]],
+      startY: 55,
+      head: [["Field", "Details"]],
       body: [
         ["Match", selectedMatch.matchName],
         ["Competition", selectedMatch.competition || "-"],
@@ -381,80 +410,67 @@ export default function MatchReportsPage() {
         ],
       ],
       theme: "grid",
-      headStyles: {
-        fillColor: [30, 64, 175],
-      },
-      styles: {
-        fontSize: 9,
-        cellPadding: 3,
-      },
+      headStyles,
+      styles: tableStyles,
     });
 
-    const docWithTable = doc as jsPDF & {
-      lastAutoTable?: { finalY: number };
-    };
+    // --------------------------------
+    // PAGE 2: PERFORMANCE SUMMARY
+    // --------------------------------
 
-    let nextY = (docWithTable.lastAutoTable?.finalY ?? 42) + 10;
+    doc.addPage();
 
-    doc.setFontSize(12);
-    doc.setTextColor(30, 41, 59);
-    doc.text("Performance Summary", 14, nextY);
+    writeHeading("Performance Summary");
 
     autoTable(doc, {
-      startY: nextY + 4,
+      startY: 30,
       head: [["Metric", "Value"]],
       body: [
         ["Keeper Score", String(statistics.points)],
         ["Total Shots", String(statistics.totalShots)],
         ["Goals Conceded", String(statistics.goals)],
         ["Total Saves", String(statistics.saves)],
-        ["Save Percentage", `${statistics.savePercentage.toFixed(1)}%`],
+        [
+          "Save Percentage",
+          `${statistics.savePercentage.toFixed(1)}%`,
+        ],
         [
           "Overall Success Rate",
           `${statistics.overallSuccessRate.toFixed(1)}%`,
         ],
-        [
-          "Goalkeeper Shots",
-          String(statistics.goalkeeperShotEvents),
-        ],
-        [
-          "Goalkeeper Goals Scored",
-          String(statistics.goalkeeperGoals),
-        ],
-        [
-          "Goalkeeper Shots Missed",
-          String(statistics.goalkeeperMisses),
-        ],
+        ["Goalkeeper Shots", String(statistics.goalkeeperShotEvents)],
+        ["Goalkeeper Goals Scored", String(statistics.goalkeeperGoals)],
+        ["Goalkeeper Shots Missed", String(statistics.goalkeeperMisses)],
         [
           "Goalkeeper Shot Success Rate",
           `${statistics.goalkeeperShotSuccessRate.toFixed(1)}%`,
         ],
-        [
-          "Goalkeeper Shot Points",
-          String(statistics.goalkeeperShotPoints),
-        ],
+        ["Goalkeeper Shot Points", String(statistics.goalkeeperShotPoints)],
         ["Total Scouting Events", String(statistics.totalEvents)],
       ],
       theme: "striped",
-      headStyles: {
-        fillColor: [30, 64, 175],
-      },
-      styles: {
-        fontSize: 9,
-        cellPadding: 3,
-      },
+      headStyles,
+      styles: tableStyles,
     });
 
-    nextY = (docWithTable.lastAutoTable?.finalY ?? nextY) + 10;
+    // --------------------------------
+    // PAGE 3: SHOT TYPE ANALYSIS
+    // --------------------------------
 
-    doc.setFontSize(12);
-    doc.text("Shot Type Analysis", 14, nextY);
+    doc.addPage();
+
+    writeHeading("Shot Type Analysis");
 
     autoTable(doc, {
-      startY: nextY + 4,
-      head: [
-        ["Shot Type", "Saves", "Goals", "Attempts", "Save %", "Points"],
-      ],
+      startY: 30,
+      head: [[
+        "Shot Type",
+        "Saves",
+        "Goals",
+        "Attempts",
+        "Save %",
+        "Points",
+      ]],
       body: statistics.shotStatistics.map((item) => [
         item.type,
         String(item.saves),
@@ -464,235 +480,124 @@ export default function MatchReportsPage() {
         String(item.points),
       ]),
       theme: "grid",
-      headStyles: {
-        fillColor: [30, 64, 175],
-      },
+      headStyles,
       styles: {
+        ...tableStyles,
         fontSize: 8,
-        cellPadding: 3,
       },
     });
 
-    nextY = (docWithTable.lastAutoTable?.finalY ?? nextY) + 10;
+    // --------------------------------
+    // PAGE 4: FASTBREAK PASS ANALYSIS
+    // --------------------------------
 
-    doc.setFontSize(12);
-    doc.text("Fastbreak Pass Analysis", 14, nextY);
+    doc.addPage();
+
+    writeHeading("Fastbreak Pass Analysis");
 
     autoTable(doc, {
-      startY: nextY + 4,
+      startY: 30,
       head: [["Metric", "Value"]],
       body: [
         ["Total Passes", String(statistics.fastbreakTotal)],
         ["Player Scores", String(statistics.successfulPasses)],
-        [
-          "Player Doesn't Score",
-          String(statistics.playerDoesNotScore),
-        ],
+        ["Player Doesn't Score", String(statistics.playerDoesNotScore)],
         ["Miss Pass", String(statistics.missedPasses)],
         ["Fastbreak Points", String(statistics.fastbreakPoints)],
       ],
       theme: "striped",
-      headStyles: {
-        fillColor: [30, 64, 175],
-      },
-      styles: {
-        fontSize: 9,
-        cellPadding: 3,
-      },
+      headStyles,
+      styles: tableStyles,
     });
 
-    nextY = (docWithTable.lastAutoTable?.finalY ?? nextY) + 10;
+    // --------------------------------
+    // PAGE 5: DETAILED SCOUTING EVENTS
+    // --------------------------------
 
-    doc.setFontSize(12);
-    doc.text("Detailed Scouting Events", 14, nextY);
+    doc.addPage();
+
+    writeHeading("Detailed Scouting Events");
 
     autoTable(doc, {
-      startY: nextY + 4,
-      head: [["No.", "Half", "Time", "Shot Type", "Action", "Points"]],
+      startY: 30,
+      head: [[
+        "No.",
+        "Half",
+        "Time",
+        "Shot Type",
+        "Action",
+        "Points",
+      ]],
       body: eventRows.map((row) => [
         String(row["No."]),
-        String(row.Half),
+        row.Half === 1 ? "First Half" : "Second Half",
         row.Time,
         row["Shot Type"],
         row.Action,
         String(row.Points),
       ]),
       theme: "grid",
-      headStyles: {
-        fillColor: [30, 64, 175],
-      },
+      headStyles,
       styles: {
+        ...tableStyles,
         fontSize: 8,
         cellPadding: 2.5,
       },
       margin: {
+        top: 30,
         left: 14,
         right: 14,
+        bottom: 18,
       },
+      showHead: "everyPage",
+      rowPageBreak: "avoid",
     });
 
-    doc.setFontSize(8);
-    doc.setTextColor(148, 163, 184);
-    doc.text(
-      "Generated by COURTSIDE Handball Scouting",
-      pageWidth / 2,
-      doc.internal.pageSize.getHeight() - 8,
-      { align: "center" }
-    );
+    // --------------------------------
+    // FOOTER ON EVERY PAGE
+    // --------------------------------
+
+    const totalPages = doc.getNumberOfPages();
+
+    for (let page = 1; page <= totalPages; page++) {
+      doc.setPage(page);
+
+      doc.setFont(fontName, "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(148, 163, 184);
+
+      doc.text(
+        "Generated by Handball Scouting ERP",
+        pageWidth / 2,
+        pageHeight - 8,
+        { align: "center" }
+      );
+
+      doc.text(
+        `Page ${page} of ${totalPages}`,
+        pageWidth - 14,
+        pageHeight - 8,
+        { align: "right" }
+      );
+    }
 
     doc.save(`${fileName}.pdf`);
+  } catch (error) {
+    console.error("PDF export failed:", error);
+    window.alert("Could not generate the PDF. Please try again.");
   }
+}
 
-  // Excel export.
-  function exportExcel() {
-    if (!selectedMatch || !selectedGoalkeeper) return;
-
-    const workbook = XLSX.utils.book_new();
-
-    const matchSheet = XLSX.utils.aoa_to_sheet([
-      ["COURTSIDE - MATCH REPORT"],
-      [],
-      ["Match Information", "Details"],
-      ["Match", selectedMatch.matchName],
-      ["Competition", selectedMatch.competition],
-      ["Date", selectedMatch.matchDate],
-      [
-        "Home Team",
-        selectedMatch.homeTeam,
-      ],
-      [
-        "Away Team",
-        selectedMatch.awayTeam,
-      ],
-      ["Venue", selectedMatch.venue],
-      [],
-      ["Goalkeeper", selectedGoalkeeper.name],
-      ["Jersey Number", selectedGoalkeeper.jerseyNumber],
-    ]);
-
-    const summarySheet = XLSX.utils.json_to_sheet([
-      { Metric: "Total Saves", Value: statistics.saves },
-      { Metric: "Goals Conceded", Value: statistics.goals },
-      { Metric: "Total Shots", Value: statistics.totalShots },
-      {
-        Metric: "Save Percentage",
-        Value: `${statistics.savePercentage.toFixed(1)}%`,
-      },
-      { Metric: "Keeper Score", Value: statistics.points },
-      {
-        Metric: "Overall Success Rate",
-        Value: `${statistics.overallSuccessRate.toFixed(1)}%`,
-      },
-      {
-        Metric: "Goalkeeper Shots",
-        Value: statistics.goalkeeperShotEvents,
-      },
-      {
-        Metric: "Goalkeeper Goals Scored",
-        Value: statistics.goalkeeperGoals,
-      },
-      {
-        Metric: "Goalkeeper Shots Missed",
-        Value: statistics.goalkeeperMisses,
-      },
-      {
-        Metric: "Goalkeeper Shot Success Rate",
-        Value: `${statistics.goalkeeperShotSuccessRate.toFixed(1)}%`,
-      },
-      {
-        Metric: "Goalkeeper Shot Points",
-        Value: statistics.goalkeeperShotPoints,
-      },
-      { Metric: "Total Events", Value: statistics.totalEvents },
-    ]);
-
-    const shotSheet = XLSX.utils.json_to_sheet(
-      statistics.shotStatistics.map((item) => ({
-        "Shot Type": item.type,
-        Saves: item.saves,
-        Goals: item.goals,
-        Attempts: item.attempts,
-        "Save Percentage": `${item.savePercentage.toFixed(1)}%`,
-        Points: item.points,
-      }))
-    );
-
-    const fastbreakSheet = XLSX.utils.json_to_sheet([
-      {
-        Metric: "Total Passes",
-        Value: statistics.fastbreakTotal,
-      },
-      {
-        Metric: "Player Scores",
-        Value: statistics.successfulPasses,
-      },
-      {
-        Metric: "Player Doesn't Score",
-        Value: statistics.playerDoesNotScore,
-      },
-      {
-        Metric: "Miss Pass",
-        Value: statistics.missedPasses,
-      },
-      {
-        Metric: "Fastbreak Points",
-        Value: statistics.fastbreakPoints,
-      },
-    ]);
-
-    const eventsSheet = XLSX.utils.json_to_sheet(eventRows);
-
-    XLSX.utils.book_append_sheet(workbook, matchSheet, "Match Info");
-    XLSX.utils.book_append_sheet(workbook, summarySheet, "Summary");
-    XLSX.utils.book_append_sheet(workbook, shotSheet, "Shot Analysis");
-    XLSX.utils.book_append_sheet(workbook, fastbreakSheet, "Fastbreak");
-    XLSX.utils.book_append_sheet(workbook, eventsSheet, "Events");
-
-    XLSX.writeFile(workbook, `${fileName}.xlsx`);
-  }
-
-  // CSV export.
-  function exportCSV() {
-    if (!selectedMatch || !selectedGoalkeeper) return;
-
-    const csvData = Papa.unparse({
-      fields: ["No.", "Half", "Time", "Shot Type", "Action", "Points"],
-      data:
-        eventRows.length > 0
-          ? eventRows.map((row) => [
-              row["No."],
-              row.Half,
-              row.Time,
-              row["Shot Type"],
-              row.Action,
-              row.Points,
-            ])
-          : [["", "", "", "", "", ""]],
-    });
-
-    const blob = new Blob(["\uFEFF", csvData], {
-      type: "text/csv;charset=utf-8;",
-    });
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = `${fileName}.csv`;
-    link.click();
-
-    URL.revokeObjectURL(url);
-  }
 
   const canExport =
     Boolean(selectedMatch && selectedGoalkeeper) &&
     !isLoadingEvents;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" dir={direction}>
       <PageHeader
-        title="Match Reports"
-        description="Generate and export detailed goalkeeper performance reports."
+        title={t("Match Reports")}
+        description={t("Generate and export detailed goalkeeper performance reports.")}
       />
 
       {error && (
@@ -700,133 +605,65 @@ export default function MatchReportsPage() {
           role="alert"
           className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
         >
-          {error}
+          {t(error)}
         </div>
       )}
 
       {isLoading ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
-          Loading saved matches...
+          {t("Loading saved matches...")}
         </div>
       ) : matches.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-          <FileText
-            size={28}
-            className="mx-auto text-slate-400"
-          />
+          <FileText size={28} className="mx-auto text-slate-400" />
           <h2 className="mt-4 font-semibold text-slate-900">
-            No matches available
+            {t("No matches available")}
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Create a match and record scouting events before
-            generating a report.
+            {t("Create a match and record scouting events before generating a report.")}
           </p>
         </div>
       ) : (
         <>
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section className="rounded-2xl border border-blue-200 bg-white p-5 shadow-sm">
             <div className="mb-5">
               <h2 className="font-semibold text-slate-900">
-                Report Selection
+                {t("Export Match Report")}
               </h2>
+
               <p className="mt-1 text-sm text-slate-500">
-                Choose a match and goalkeeper to prepare the report.
+                {t("Download the complete goalkeeper performance report as a PDF.")}
               </p>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="report-match"
-                  className="mb-1.5 block text-sm font-medium text-slate-700"
-                >
-                  Match
-                </label>
+            <button
+              type="button"
+              onClick={exportPDF}
+              disabled={!canExport}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            >
+              <FileText size={18} />
+              {t("Download PDF")}
+            </button>
 
-                <select
-                  id="report-match"
-                  value={matchId}
-                  onChange={(event) => setMatchId(event.target.value)}
-                  className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                >
-                  {matches.map((match) => (
-                    <option key={match.id} value={match.id}>
-                      {match.matchName} - {match.matchDate}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="report-goalkeeper"
-                  className="mb-1.5 block text-sm font-medium text-slate-700"
-                >
-                  Goalkeeper
-                </label>
-
-                <select
-                  id="report-goalkeeper"
-                  value={goalkeeperId}
-                  onChange={(event) =>
-                    setGoalkeeperId(event.target.value)
-                  }
-                  disabled={goalkeepers.length === 0}
-                  className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50"
-                >
-                  {goalkeepers.length === 0 ? (
-                    <option value="">
-                      No goalkeepers available
-                    </option>
-                  ) : (
-                    goalkeepers.map((goalkeeper) => (
-                      <option
-                        key={goalkeeper.id}
-                        value={goalkeeper.id}
-                      >
-                        {goalkeeper.name} (#{goalkeeper.jerseyNumber})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-            </div>
-
-            {selectedMatch && (
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4">
-                <div>
-                  <p className="font-semibold text-slate-800">
-                    {selectedMatch.homeTeam} vs {selectedMatch.awayTeam}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {selectedMatch.competition || "No competition"} ·{" "}
-                    {selectedMatch.matchDate}
-                  </p>
-                </div>
-
-                {selectedGoalkeeper && (
-                  <p className="text-sm font-medium text-blue-700">
-                    {selectedGoalkeeper.name}
-                  </p>
-                )}
-              </div>
-            )}
+            <p className="mt-4 text-xs leading-relaxed text-slate-500">
+              {t("The PDF includes match information, performance summary, shot type analysis, fastbreak analysis, goalkeeper shot analysis, and the detailed scouting event log.")}
+            </p>
           </section>
 
           {goalkeepers.length === 0 ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              This match has no registered goalkeepers. Add a goalkeeper
-              from Match Info before generating a report.
+              {t("This match has no registered goalkeepers. Add a goalkeeper from Match Info before generating a report.")}
             </div>
           ) : (
             <>
               <section className="space-y-3">
                 <div>
                   <h2 className="font-semibold text-slate-900">
-                    Performance Overview
+                    {t("Performance Overview")}
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    Statistics for the selected goalkeeper.
+                    {t("Statistics for the selected goalkeeper.")}
                   </p>
                 </div>
 
@@ -836,7 +673,7 @@ export default function MatchReportsPage() {
                       size={20}
                       className="mx-auto mb-2 animate-spin"
                     />
-                    Loading scouting events...
+                    {t("Loading scouting events...")}
                   </div>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -872,7 +709,7 @@ export default function MatchReportsPage() {
                         className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
                       >
                         <p className="text-sm text-slate-500">
-                          {item.label}
+                          {t(item.label)}
                         </p>
                         <p
                           className={`mt-2 text-2xl font-bold tabular-nums ${item.color}`}
@@ -889,19 +726,19 @@ export default function MatchReportsPage() {
                 <>
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 className="mb-4 font-semibold text-slate-900">
-                      Shot Type Analysis
+                      {t("Shot Type Analysis")}
                     </h2>
 
                     <div className="overflow-x-auto">
                       <table className="w-full min-w-[520px] text-left text-sm">
                         <thead>
                           <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-                            <th className="px-3 py-3">Shot Type</th>
-                            <th className="px-3 py-3 text-right">Saves</th>
-                            <th className="px-3 py-3 text-right">Goals</th>
-                            <th className="px-3 py-3 text-right">Attempts</th>
-                            <th className="px-3 py-3 text-right">Save %</th>
-                            <th className="px-3 py-3 text-right">Points</th>
+                            <th className="px-3 py-3">{t("Shot Type")}</th>
+                            <th className="px-3 py-3 text-right">{t("Saves")}</th>
+                            <th className="px-3 py-3 text-right">{t("Goals")}</th>
+                            <th className="px-3 py-3 text-right">{t("Attempts")}</th>
+                            <th className="px-3 py-3 text-right">{t("Save %")}</th>
+                            <th className="px-3 py-3 text-right">{t("Points")}</th>
                           </tr>
                         </thead>
 
@@ -912,7 +749,7 @@ export default function MatchReportsPage() {
                               className="border-b border-slate-100 last:border-0"
                             >
                               <th className="px-3 py-3 font-semibold text-slate-800">
-                                {item.type}
+                                {t(item.type)}
                               </th>
                               <td className="px-3 py-3 text-right text-emerald-700">
                                 {item.saves}
@@ -938,7 +775,7 @@ export default function MatchReportsPage() {
 
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 className="mb-4 font-semibold text-slate-900">
-                      Fastbreak Pass Analysis
+                      {t("Fastbreak Pass Analysis")}
                     </h2>
 
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -965,7 +802,7 @@ export default function MatchReportsPage() {
                           className="rounded-xl bg-slate-50 p-4"
                         >
                           <p className="text-xs text-slate-500">
-                            {item.label}
+                            {t(item.label)}
                           </p>
                           <p className="mt-2 text-xl font-bold text-slate-900">
                             {item.value}
@@ -975,18 +812,17 @@ export default function MatchReportsPage() {
                     </div>
 
                     <p className="mt-4 text-xs leading-relaxed text-slate-500">
-                      Player Doesn't Score and Miss Pass are reported
-                      separately because they represent different outcomes.
+                      {t("Player Doesn't Score and Miss Pass are reported separately because they represent different outcomes.")}
                     </p>
                   </section>
 
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="mb-4">
                       <h2 className="font-semibold text-slate-900">
-                        Goalkeeper Shot Analysis
+                        {t("Goalkeeper Shot Analysis")}
                       </h2>
                       <p className="mt-1 text-sm text-slate-500">
-                        Direct shooting performance by the goalkeeper.
+                        {t("Direct shooting performance by the goalkeeper.")}
                       </p>
                     </div>
 
@@ -1017,7 +853,9 @@ export default function MatchReportsPage() {
                           key={item.label}
                           className="rounded-xl bg-slate-50 p-4"
                         >
-                          <p className="text-sm text-slate-500">{item.label}</p>
+                          <p className="text-sm text-slate-500">
+                            {t(item.label)}
+                          </p>
                           <p className="mt-2 text-2xl font-bold text-slate-900">
                             {item.value}
                           </p>
@@ -1026,7 +864,7 @@ export default function MatchReportsPage() {
                     </div>
 
                     <p className="mt-4 text-xs text-slate-500">
-                      Success Rate = Goals Scored ÷ Total Goalkeeper Shots × 100.
+                      {t("Success Rate = Goals Scored ÷ Total Goalkeeper Shots × 100.")}
                     </p>
                   </section>
 
@@ -1034,29 +872,29 @@ export default function MatchReportsPage() {
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h2 className="font-semibold text-slate-900">
-                          Scouting Event Log
+                          {t("Scouting Event Log")}
                         </h2>
                         <p className="mt-1 text-sm text-slate-500">
-                          {events.length} recorded events
+                          {events.length} {t("recorded events")}
                         </p>
                       </div>
                     </div>
 
                     {events.length === 0 ? (
                       <p className="rounded-lg bg-slate-50 p-5 text-center text-sm text-slate-500">
-                        No scouting events recorded for this goalkeeper.
+                        {t("No scouting events recorded for this goalkeeper.")}
                       </p>
                     ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full min-w-[550px] text-left text-sm">
                           <thead>
                             <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-                              <th className="px-3 py-3">No.</th>
-                              <th className="px-3 py-3">Half</th>
-                              <th className="px-3 py-3">Time</th>
-                              <th className="px-3 py-3">Shot Type</th>
-                              <th className="px-3 py-3">Action</th>
-                              <th className="px-3 py-3 text-right">Points</th>
+                              <th className="px-3 py-3">{t("No.")}</th>
+                              <th className="px-3 py-3">{t("Half")}</th>
+                              <th className="px-3 py-3">{t("Time")}</th>
+                              <th className="px-3 py-3">{t("Shot Type")}</th>
+                              <th className="px-3 py-3">{t("Action")}</th>
+                              <th className="px-3 py-3 text-right">{t("Points")}</th>
                             </tr>
                           </thead>
 
@@ -1066,15 +904,21 @@ export default function MatchReportsPage() {
                                 key={row["No."]}
                                 className="border-b border-slate-100 last:border-0"
                               >
-                                <td className="px-3 py-3">{row["No."]}</td>
-                                <td className="px-3 py-3">{row.Half}</td>
+                                <td className="px-3 py-3">
+                                  {row["No."]}
+                                </td>
+                                <td className="px-3 py-3">
+                                  {t(row.Half === 1 ? "First Half" : "Second Half")}
+                                </td>
                                 <td className="px-3 py-3 font-mono">
                                   {row.Time}
                                 </td>
                                 <td className="px-3 py-3">
-                                  {row["Shot Type"]}
+                                  {t(row["Shot Type"])}
                                 </td>
-                                <td className="px-3 py-3">{row.Action}</td>
+                                <td className="px-3 py-3">
+                                  {t(row.Action)}
+                                </td>
                                 <td className="px-3 py-3 text-right font-semibold">
                                   {row.Points > 0 ? "+" : ""}
                                   {row.Points}
@@ -1085,57 +929,6 @@ export default function MatchReportsPage() {
                         </table>
                       </div>
                     )}
-                  </section>
-
-                  <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <div className="mb-5">
-                      <h2 className="font-semibold text-slate-900">
-                        Export Match Report
-                      </h2>
-                      <p className="mt-1 text-sm text-slate-500">
-                        Download the selected goalkeeper's report in your
-                        preferred format.
-                      </p>
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <button
-                        type="button"
-                        onClick={exportPDF}
-                        disabled={!canExport}
-                        className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <FileText size={18} />
-                        Download PDF
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={exportExcel}
-                        disabled={!canExport}
-                        className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <FileSpreadsheet size={18} />
-                        Download Excel
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={exportCSV}
-                        disabled={!canExport}
-                        className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Download size={18} />
-                        Download CSV
-                      </button>
-                    </div>
-
-                    <p className="mt-4 text-xs leading-relaxed text-slate-500">
-                      PDF contains the complete report. Excel contains
-                      separate sheets for match information, summary, shot
-                      analysis, fastbreak passes, and events. CSV contains
-                      the detailed scouting event log.
-                    </p>
                   </section>
                 </>
               )}

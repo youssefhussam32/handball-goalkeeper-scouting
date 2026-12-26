@@ -8,6 +8,7 @@ import {
 
 import { db } from "../../db/database";
 import type { Match } from "../../types/scouting";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 interface MatchHistoryProps {
   activeMatch: Match | null;
@@ -24,6 +25,7 @@ export default function MatchHistory({
   refreshTrigger,
   disabled = false,
 }: MatchHistoryProps) {
+  const { t } = useLanguage();
   const [matches, setMatches] = useState<Match[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSelecting, setIsSelecting] = useState<number | null>(null);
@@ -131,24 +133,24 @@ export default function MatchHistory({
 
         <div>
           <h2 className="text-lg font-semibold text-slate-900">
-            Match History
+            {t("Match History")}
           </h2>
 
           <p className="text-sm text-slate-500">
-            View, switch, and delete previously created matches.
+            {t("View, switch, and delete previously created matches.")}
           </p>
         </div>
       </div>
 
       {disabled && (
         <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-700">
-          Pause the match timer before switching or deleting matches.
+          {t("Pause the match timer before switching or deleting matches.")}
         </p>
       )}
 
       {isLoading && (
         <p className="text-sm text-slate-500">
-          Loading matches...
+          {t("Loading matches...")}
         </p>
       )}
 
@@ -157,13 +159,13 @@ export default function MatchHistory({
           role="alert"
           className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700"
         >
-          {error}
+          {t(error)}
         </p>
       )}
 
       {!isLoading && matches.length === 0 && (
         <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-          No matches saved yet. Create your first match above.
+          {t("No matches saved yet. Create your first match above.")}
         </p>
       )}
 
@@ -191,7 +193,7 @@ export default function MatchHistory({
 
                     {isActive && (
                       <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-700">
-                        Active Match
+                        {t("Active Match")}
                       </span>
                     )}
                   </div>
@@ -220,7 +222,7 @@ export default function MatchHistory({
                   {isActive ? (
                     <span className="flex items-center gap-2 text-sm font-medium text-blue-700">
                       <CheckCircle2 size={17} />
-                      Currently selected
+                      {t("Currently selected")}
                     </span>
                   ) : (
                     <button
@@ -234,8 +236,8 @@ export default function MatchHistory({
                       className="min-h-11 rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isThisSelecting
-                        ? "Switching..."
-                        : "Select Match"}
+                        ? t("Switching...")
+                        : t("Select Match")}
                     </button>
                   )}
 
@@ -250,7 +252,7 @@ export default function MatchHistory({
                     className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Trash2 size={16} />
-                    {isThisDeleting ? "Deleting..." : "Delete"}
+                    {isThisDeleting ? t("Deleting...") : t("Delete")}
                   </button>
                 </div>
               </div>

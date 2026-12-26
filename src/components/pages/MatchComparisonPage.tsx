@@ -4,7 +4,6 @@ import {
   Activity,
   ArrowLeftRight,
   Download,
-  FileSpreadsheet,
 } from "lucide-react";
 
 import { db } from "../../db/database";
@@ -21,10 +20,10 @@ import PerformanceOverview from "../comparison/PerformanceOverview";
 import ShotComparisonCharts from "../comparison/ShotComparisonCharts";
 import ShotTypeDetails from "../comparison/ShotTypeDetails";
 import FastbreakComparison from "../comparison/FastbreakComparison";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
 
 const shotTypes = ["9m", "7m", "6m", "Wing"] as const;
 
@@ -108,6 +107,7 @@ function calculateStatistics(events: ScoutingEvent[]) {
 }
 
 export default function MatchComparisonPage() {
+  const { t } = useLanguage();
   const [matches, setMatches] = useState<Match[]>([]);
 
   const [matchAId, setMatchAId] = useState("");
@@ -372,6 +372,9 @@ export default function MatchComparisonPage() {
     return safeFileName(`COURTSIDE-${matchAName}-vs-${matchBName}`);
   };
 
+  // Export comparison as PDF.
+
+  // Export comparison as PDF.
   const exportPDF = () => {
     if (
       !selectedMatchA ||
@@ -383,37 +386,89 @@ export default function MatchComparisonPage() {
     }
 
     const doc = new jsPDF();
-    const getLastTableY = () =>
-      (doc as jsPDF & { lastAutoTable?: { finalY: number } })
-        .lastAutoTable?.finalY ?? 40;
 
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+
+    const headStyles = {
+      fillColor: [37, 99, 235] as [number, number, number],
+      textColor: 255,
+      fontStyle: "bold" as const,
+    };
+
+    const tableStyles = {
+      font: "helvetica",
+      fontSize: 8,
+      cellPadding: 3,
+      overflow: "linebreak" as const,
+    };
+
+    const writeHeading = (title: string) => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.setTextColor(30, 41, 59);
+      doc.text(title, 14, 22);
+    };
+
+    const eventRows = (events: ScoutingEvent[]) =>
+      events
+        .slice()
+        .sort((a, b) => a.half - b.half || a.time - b.time)
+        .map((event, index) => [
+          index + 1,
+          event.half === 1 ? "First Half" : "Second Half",
+          formatTime(event.time),
+          event.shotType,
+          event.action,
+          event.points,
+        ]);
+
+    // PAGE 1: MATCH INFORMATION
+    doc.setFont("helvetica", "bold");
     doc.setFontSize(20);
-    doc.text("COURTSIDE", 14, 18);
+    doc.setTextColor(30, 64, 175);
+    doc.text("Handball Scouting ERP", 14, 18);
+
     doc.setFontSize(14);
+    doc.setTextColor(30, 41, 59);
     doc.text("Goalkeeper Match Comparison", 14, 28);
+
+    doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 35);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `Generated: ${new Date().toLocaleString("en-US")}`,
+      14,
+      35
+    );
+
+    writeHeading("Match Information");
 
     autoTable(doc, {
-      startY: 42,
+      startY: 30,
+      margin: { top: 30, left: 14, right: 14, bottom: 18 },
       head: [["Information", "Match A", "Match B"]],
       body: [
         ["Match", selectedMatchA.matchName, selectedMatchB.matchName],
-        ["Competition", selectedMatchA.competition, selectedMatchB.competition],
+        ["Competition", selectedMatchA.competition || "-", selectedMatchB.competition || "-"],
         ["Date", selectedMatchA.matchDate, selectedMatchB.matchDate],
         ["Home Team", selectedMatchA.homeTeam, selectedMatchB.homeTeam],
         ["Away Team", selectedMatchA.awayTeam, selectedMatchB.awayTeam],
-        ["Venue", selectedMatchA.venue, selectedMatchB.venue],
+        ["Venue", selectedMatchA.venue || "-", selectedMatchB.venue || "-"],
         ["Goalkeeper", selectedKeeperA.name, selectedKeeperB.name],
         ["Jersey Number", selectedKeeperA.jerseyNumber, selectedKeeperB.jerseyNumber],
       ],
       theme: "grid",
-      headStyles: { fillColor: [37, 99, 235] },
-      styles: { fontSize: 8 },
+      headStyles,
+      styles: tableStyles,
     });
 
+    // PAGE 2: PERFORMANCE SUMMARY
+    doc.addPage();
+    writeHeading("Performance Summary");
+
     autoTable(doc, {
-      startY: getLastTableY() + 8,
+      startY: 30,
       head: [["Performance", "Match A", "Match B"]],
       body: [
         ["Total Events", statisticsA.totalEvents, statisticsB.totalEvents],
@@ -425,16 +480,38 @@ export default function MatchComparisonPage() {
         ["Keeper Score", statisticsA.points, statisticsB.points],
       ],
       theme: "grid",
-      headStyles: { fillColor: [15, 23, 42] },
-      styles: { fontSize: 8 },
+      headStyles: {
+        ...headStyles,
+        fillColor: [15, 23, 42],
+      },
+      styles: tableStyles,
     });
 
+    // PAGE 3: SHOT TYPE ANALYSIS
+    doc.addPage();
+    writeHeading("Shot Type Analysis");
+
     autoTable(doc, {
-      startY: getLastTableY() + 8,
-      head: [["Shot Type", "A Saves", "A Goals", "A Attempts", "A Save %", "B Saves", "B Goals", "B Attempts", "B Save %"]],
+      startY: 30,
+      head: [[
+        "Shot Type",
+        "A Saves",
+        "A Goals",
+        "A Attempts",
+        "A Save %",
+        "B Saves",
+        "B Goals",
+        "B Attempts",
+        "B Save %",
+      ]],
       body: shotTypes.map((type) => {
-        const a = statisticsA.shotStatistics.find((item) => item.type === type);
-        const b = statisticsB.shotStatistics.find((item) => item.type === type);
+        const a = statisticsA.shotStatistics.find(
+          (item) => item.type === type
+        );
+
+        const b = statisticsB.shotStatistics.find(
+          (item) => item.type === type
+        );
 
         return [
           type,
@@ -449,12 +526,23 @@ export default function MatchComparisonPage() {
         ];
       }),
       theme: "grid",
-      headStyles: { fillColor: [71, 85, 105] },
-      styles: { fontSize: 7 },
+      headStyles: {
+        ...headStyles,
+        fillColor: [71, 85, 105],
+      },
+      styles: {
+        ...tableStyles,
+        fontSize: 7,
+        cellPadding: 2.5,
+      },
     });
 
+    // PAGE 4: FASTBREAK PASS ANALYSIS
+    doc.addPage();
+    writeHeading("Fastbreak Pass Analysis");
+
     autoTable(doc, {
-      startY: getLastTableY() + 8,
+      startY: 30,
       head: [["Fastbreak Passes", "Match A", "Match B"]],
       body: [
         ["Total Passes", statisticsA.fastbreakTotal, statisticsB.fastbreakTotal],
@@ -462,139 +550,86 @@ export default function MatchComparisonPage() {
         ["Unsuccessful Outcomes", statisticsA.unsuccessfulPasses, statisticsB.unsuccessfulPasses],
       ],
       theme: "grid",
-      headStyles: { fillColor: [5, 150, 105] },
-      styles: { fontSize: 8 },
+      headStyles: {
+        ...headStyles,
+        fillColor: [5, 150, 105],
+      },
+      styles: tableStyles,
     });
 
-    const eventRows = (events: ScoutingEvent[]) =>
-      events
-        .slice()
-        .sort((a, b) => a.half - b.half || a.time - b.time)
-        .map((event, index) => [
-          index + 1,
-          event.half,
-          formatTime(event.time),
-          event.shotType,
-          event.action,
-          event.points,
-        ]);
+    // PAGE 5: MATCH A SCOUTING EVENTS
+    doc.addPage();
+    writeHeading("Match A - Scouting Events");
 
     autoTable(doc, {
-      startY: getLastTableY() + 8,
+      startY: 30,
+      margin: { top: 30, left: 14, right: 14, bottom: 18 },
       head: [["No.", "Half", "Time", "Shot Type", "Action", "Points"]],
       body: eventRows(eventsA),
-      didDrawPage: () => {
-        doc.setFontSize(8);
-        doc.text("Match A - Scouting Events", 14, 12);
-      },
       theme: "grid",
-      headStyles: { fillColor: [37, 99, 235] },
-      styles: { fontSize: 7 },
+      headStyles: {
+        ...headStyles,
+        fillColor: [37, 99, 235],
+      },
+      styles: {
+        ...tableStyles,
+        fontSize: 7,
+        cellPadding: 2.5,
+      },
+      showHead: "everyPage",
+      rowPageBreak: "avoid",
     });
 
+    // PAGE 6: MATCH B SCOUTING EVENTS
+    doc.addPage();
+    writeHeading("Match B - Scouting Events");
+
     autoTable(doc, {
-      startY: getLastTableY() + 8,
+      startY: 30,
+      margin: { top: 30, left: 14, right: 14, bottom: 18 },
       head: [["No.", "Half", "Time", "Shot Type", "Action", "Points"]],
       body: eventRows(eventsB),
-      didDrawPage: () => {
-        doc.setFontSize(8);
-        doc.text("Match B - Scouting Events", 14, 12);
-      },
       theme: "grid",
-      headStyles: { fillColor: [139, 92, 246] },
-      styles: { fontSize: 7 },
+      headStyles: {
+        ...headStyles,
+        fillColor: [139, 92, 246],
+      },
+      styles: {
+        ...tableStyles,
+        fontSize: 7,
+        cellPadding: 2.5,
+      },
+      showHead: "everyPage",
+      rowPageBreak: "avoid",
     });
+
+    // FOOTER ON EVERY PAGE
+    const totalPages = doc.getNumberOfPages();
+
+    for (let page = 1; page <= totalPages; page++) {
+      doc.setPage(page);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(148, 163, 184);
+
+      doc.text(
+        "Generated by Handball Scouting ERP",
+        pageWidth / 2,
+        pageHeight - 8,
+        { align: "center" }
+      );
+
+      doc.text(
+        `Page ${page} of ${totalPages}`,
+        pageWidth - 14,
+        pageHeight - 8,
+        { align: "right" }
+      );
+    }
 
     doc.save(`${getReportFileName()}.pdf`);
   };
-
-  const exportExcel = () => {
-    if (
-      !selectedMatchA ||
-      !selectedMatchB ||
-      !selectedKeeperA ||
-      !selectedKeeperB
-    ) {
-      return;
-    }
-
-    const workbook = XLSX.utils.book_new();
-
-    const matchInfo = [
-      ["Information", "Match A", "Match B"],
-      ["Match", selectedMatchA.matchName, selectedMatchB.matchName],
-      ["Competition", selectedMatchA.competition, selectedMatchB.competition],
-      ["Date", selectedMatchA.matchDate, selectedMatchB.matchDate],
-      ["Home Team", selectedMatchA.homeTeam, selectedMatchB.homeTeam],
-      ["Away Team", selectedMatchA.awayTeam, selectedMatchB.awayTeam],
-      ["Venue", selectedMatchA.venue, selectedMatchB.venue],
-      ["Goalkeeper", selectedKeeperA.name, selectedKeeperB.name],
-      ["Jersey Number", selectedKeeperA.jerseyNumber, selectedKeeperB.jerseyNumber],
-    ];
-
-    const summary = [
-      ["Performance", "Match A", "Match B"],
-      ["Total Events", statisticsA.totalEvents, statisticsB.totalEvents],
-      ["Overall Success Rate", `${statisticsA.overallSuccessRate.toFixed(1)}%`, `${statisticsB.overallSuccessRate.toFixed(1)}%`],
-      ["Total Shots", statisticsA.totalShots, statisticsB.totalShots],
-      ["Saves", statisticsA.saves, statisticsB.saves],
-      ["Goals Conceded", statisticsA.goals, statisticsB.goals],
-      ["Save Percentage", `${statisticsA.savePercentage.toFixed(1)}%`, `${statisticsB.savePercentage.toFixed(1)}%`],
-      ["Keeper Score", statisticsA.points, statisticsB.points],
-    ];
-
-    const shotAnalysis = [
-      ["Shot Type", "A Saves", "A Goals", "A Attempts", "A Save %", "B Saves", "B Goals", "B Attempts", "B Save %"],
-      ...shotTypes.map((type) => {
-        const a = statisticsA.shotStatistics.find((item) => item.type === type);
-        const b = statisticsB.shotStatistics.find((item) => item.type === type);
-
-        return [
-          type,
-          a?.saves ?? 0,
-          a?.goals ?? 0,
-          a?.attempts ?? 0,
-          `${(a?.savePercentage ?? 0).toFixed(1)}%`,
-          b?.saves ?? 0,
-          b?.goals ?? 0,
-          b?.attempts ?? 0,
-          `${(b?.savePercentage ?? 0).toFixed(1)}%`,
-        ];
-      }),
-    ];
-
-    const fastbreak = [
-      ["Fastbreak Passes", "Match A", "Match B"],
-      ["Total Passes", statisticsA.fastbreakTotal, statisticsB.fastbreakTotal],
-      ["Player Scored", statisticsA.successfulPasses, statisticsB.successfulPasses],
-      ["Unsuccessful Outcomes", statisticsA.unsuccessfulPasses, statisticsB.unsuccessfulPasses],
-    ];
-
-    const eventsToRows = (events: ScoutingEvent[]) => [
-      ["No.", "Half", "Time", "Shot Type", "Action", "Points"],
-      ...events
-        .slice()
-        .sort((a, b) => a.half - b.half || a.time - b.time)
-        .map((event, index) => [
-          index + 1,
-          event.half,
-          formatTime(event.time),
-          event.shotType,
-          event.action,
-          event.points,
-        ]),
-    ];
-
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(matchInfo), "Match Info");
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(summary), "Summary");
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(shotAnalysis), "Shot Analysis");
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(fastbreak), "Fastbreak");
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(eventsToRows(eventsA)), "Match A Events");
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(eventsToRows(eventsB)), "Match B Events");
-
-    XLSX.writeFile(workbook, `${getReportFileName()}.xlsx`);
-  };
-
 
   return (
     <div className="space-y-6">
@@ -608,13 +643,13 @@ export default function MatchComparisonPage() {
           role="alert"
           className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
         >
-          {error}
+          {t(error)}
         </div>
       )}
 
       {isLoading ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
-          Loading saved matches...
+          {t("Loading saved matches...")}
         </div>
       ) : matches.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
@@ -622,22 +657,22 @@ export default function MatchComparisonPage() {
             <Activity size={22} />
           </div>
           <h2 className="mt-4 font-semibold text-slate-900">
-            No matches to compare yet
+            {t("No matches to compare yet")}
           </h2>
           <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-slate-500">
-            Create a match and record scouting events before comparing
-            goalkeeper performance.
+            {t("Create a match and record scouting events before comparing goalkeeper performance.")}
           </p>
         </div>
       ) : (
         <>
-          <section aria-label="Choose matches to compare">
+          <section aria-label={t("Choose matches to compare")}>
             <div className="mb-3 flex items-center gap-2">
               <ArrowLeftRight size={17} className="text-slate-400" />
               <h2 className="text-sm font-semibold text-slate-700">
-                Choose performances
+                {t("Choose performances")}
               </h2>
             </div>
+
             <div className="grid gap-4 lg:grid-cols-2">
               <MatchSelector
                 side="A"
@@ -650,6 +685,7 @@ export default function MatchComparisonPage() {
                 selectedMatch={selectedMatchA}
                 accent="blue"
               />
+
               <MatchSelector
                 side="B"
                 matches={matches}
@@ -668,31 +704,22 @@ export default function MatchComparisonPage() {
             <>
               <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div>
-                  <h2 className="font-semibold text-slate-900">Export Comparison</h2>
+                  <h2 className="font-semibold text-slate-900">
+                    {t("Export Comparison")}
+                  </h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    Download the currently selected goalkeeper comparison.
+                    {t("Download the currently selected goalkeeper comparison.")}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={exportPDF}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
-                  >
-                    <Download size={16} />
-                    Export PDF
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={exportExcel}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
-                  >
-                    <FileSpreadsheet size={16} />
-                    Export Excel
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={exportPDF}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+                >
+                  <Download size={16} />
+                  {t("Export PDF")}
+                </button>
               </section>
 
               <PerformanceOverview
@@ -715,11 +742,10 @@ export default function MatchComparisonPage() {
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
               <p className="font-medium text-slate-700">
-                Choose a goalkeeper for each match
+                {t("Choose a goalkeeper for each match")}
               </p>
               <p className="mt-1 text-sm text-slate-500">
-                Both selected matches need a registered goalkeeper to show
-                the comparison.
+                {t("Both selected matches need a registered goalkeeper to show the comparison.")}
               </p>
             </div>
           )}

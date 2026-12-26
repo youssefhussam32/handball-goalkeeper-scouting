@@ -1,5 +1,6 @@
 import { Shield } from "lucide-react";
 import ComparisonCard from "./ComparisonCard";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 type FastbreakStats = {
   fastbreakTotal: number;
@@ -16,6 +17,8 @@ export default function FastbreakComparison({
   statisticsA,
   statisticsB,
 }: FastbreakComparisonProps) {
+  const { t } = useLanguage();
+
   return (
     <section>
       <div className="mb-3 flex items-center gap-2">
@@ -23,10 +26,10 @@ export default function FastbreakComparison({
 
         <div>
           <h2 className="text-sm font-semibold text-slate-700">
-            Fastbreak pass comparison
+            {t("Fastbreak pass comparison")}
           </h2>
           <p className="text-xs text-slate-500">
-            Outcomes from fastbreak passes in each match.
+            {t("Outcomes from fastbreak passes in each match.")}
           </p>
         </div>
       </div>

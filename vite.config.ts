@@ -10,30 +10,45 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.ico"],
+      includeAssets: ["favicon.png"],
+
       manifest: {
+        id: "/",
         name: "Handball Goalkeeper Scouting",
         short_name: "Handball Scout",
-        description: "Handball goalkeeper match scouting application.",
+        description:
+          "Handball goalkeeper match scouting application.",
+
         theme_color: "#0f172a",
-        background_color: "#ffffff",
+        background_color: "#0f172a",
+
         display: "standalone",
         orientation: "landscape",
+
         start_url: "/",
         scope: "/",
-id: "/",
-icons: [
-  {
-    src: "/logo-192.png",
-    sizes: "192x192",
-    type: "image/png",
-  },
-  {
-    src: "/logo-512.png",
-    sizes: "512x512",
-    type: "image/png",
-  },
-],      },
+
+        icons: [
+          {
+            src: "/logo-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: "/logo-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: "/logo-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
+      },
     }),
   ],
 });

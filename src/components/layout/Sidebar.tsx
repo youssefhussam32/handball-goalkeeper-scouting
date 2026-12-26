@@ -1,4 +1,3 @@
-
 import {
   BarChart3,
   ChartColumn,
@@ -6,12 +5,14 @@ import {
   FileSpreadsheet,
   GitCompareArrows,
   History,
+  Languages,
   LayoutDashboard,
   Radio,
   type LucideIcon,
 } from "lucide-react";
 
 import { NavLink } from "react-router-dom";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 const navigationItems: {
   to: string;
@@ -41,24 +42,42 @@ const navigationItems: {
 ];
 
 export default function Sidebar() {
+  const { language, t, toggleLanguage, direction } = useLanguage();
+
   return (
-    <aside className="w-full shrink-0 border-b border-slate-200 bg-white md:min-h-screen md:w-64 md:border-b-0 md:border-r">
-      <div className="flex items-center gap-3 px-5 py-4 md:px-6 md:py-7">
-        <div className="flex size-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-200">
-          <Radio size={20} strokeWidth={2.2} />
-        </div>
+    <aside
+      className={`custom-sidebar-scrollbar flex w-full shrink-0 flex-col overflow-y-auto border-b border-slate-200 bg-white md:sticky md:top-0 md:h-screen md:w-64 md:border-b-0 ${
+        direction === "rtl" ? "md:border-l" : "md:border-r"
+      }`}
+    >
+     
+{/* Logo */}
+<div className="flex shrink-0 items-center gap-3 px-5 py-4 md:px-6 md:py-7">
 
-        <div>
-          <p className="text-sm font-bold tracking-wide text-slate-900">
-            COURTSIDE
-          </p>
-          <p className="text-xs text-slate-500">Handball scouting</p>
-        </div>
-      </div>
+  <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+    <img
+      src="/logo.png"
+      alt="Handball Scouting Logo"
+      className="h-full w-full object-contain"
+    />
+  </div>
 
-      <nav aria-label="Main navigation" className="px-3 pb-3 md:px-4 md:pt-5">
+  <div className="min-w-0">
+    <p className="bg-gradient-to-r from-[#174a91] to-[#c51e40] bg-clip-text text-sm font-black uppercase tracking-wider text-transparent">
+      {t("Handball scouting")}
+    </p>
+  </div>
+
+</div>
+
+
+      {/* Navigation */}
+      <nav
+        aria-label={t("Main navigation")}
+        className="shrink-0 px-3 pb-3 md:px-4 md:pt-5"
+      >
         <p className="mb-2 hidden px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 md:block">
-          Workspace
+          {t("Workspace")}
         </p>
 
         <ul className="flex gap-1 overflow-x-auto md:flex-col">
@@ -71,17 +90,17 @@ export default function Sidebar() {
                   `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors md:w-full ${
                     isActive
                       ? "bg-blue-50 text-blue-700"
-                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      : "text-slate-600 hover:bg-blue-50 hover:text-blue-700"
                   }`
                 }
               >
                 <Icon aria-hidden="true" size={18} strokeWidth={1.9} />
 
-                {label}
+                {t(label)}
 
                 {to === "/live-scouting" && (
                   <span
-                    aria-label="Live"
+                    aria-label={t("Live")}
                     className="ml-auto hidden size-2 rounded-full bg-emerald-500 md:block"
                   />
                 )}
@@ -91,17 +110,36 @@ export default function Sidebar() {
         </ul>
       </nav>
 
-      <div className="mx-5 mb-5 mt-4 hidden rounded-xl bg-slate-50 p-4 md:block">
+      {/* Session Information */}
+      <div className="mx-5 mb-5 mt-4 hidden shrink-0 rounded-xl border border-blue-100 bg-blue-50 p-4 md:block">
         <div className="flex items-center gap-2">
           <span className="size-2 rounded-full bg-emerald-500" />
-          <p className="text-xs font-semibold text-slate-700">
-            Match session
+
+          <p className="text-xs font-semibold text-blue-900">
+            {t("Match session")}
           </p>
         </div>
 
-        <p className="mt-2 text-xs leading-relaxed text-slate-500">
-          Your scouting events are saved on this device.
+        <p className="mt-2 text-xs leading-relaxed text-blue-700">
+          {t("Your scouting events are saved on this device.")}
         </p>
+      </div>
+
+      {/* Language Switch */}
+      <div className="mt-auto shrink-0 px-4 pb-5 pt-3">
+        <button
+          type="button"
+          onClick={toggleLanguage}
+          aria-label={
+            language === "en"
+              ? "Switch language to Arabic"
+              : "Switch language to English"
+          }
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-50"
+        >
+          <Languages size={17} />
+          {language === "en" ? "العربية" : "English"}
+        </button>
       </div>
     </aside>
   );

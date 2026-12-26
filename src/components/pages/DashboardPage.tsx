@@ -5,8 +5,10 @@ import { useNavigate } from "react-router-dom";
 import InfoCard from "../ui/InfoCard";
 import PageHeader from "../ui/PageHeader";
 import { useScouting } from "../scouting/ScoutingContext";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 export default function DashboardPage() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const {
@@ -137,11 +139,11 @@ export default function DashboardPage() {
       <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-4">
           <h2 className="text-base font-semibold text-slate-900">
-            Goalkeeper Shot Performance
+            {t("Goalkeeper Shot Performance")}
           </h2>
 
           <p className="mt-1 text-sm text-slate-500">
-            Direct shooting performance by the goalkeeper.
+            {t("Direct shooting performance by the goalkeeper.")}
           </p>
         </div>
 
@@ -173,7 +175,7 @@ export default function DashboardPage() {
         </div>
 
         <p className="mt-4 text-xs text-slate-500">
-          Success Rate = Goals Scored ÷ Total Goalkeeper Shots × 100.
+          {t("Success Rate = Goals Scored ÷ Total Goalkeeper Shots × 100.")}
         </p>
       </section>
 
@@ -182,13 +184,13 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-sm font-semibold text-slate-900">
-              Live Scouting
+              {t("Live Scouting")}
             </p>
 
             <p className="mt-1 text-sm text-slate-500">
               {isRunning
-                ? "The match timer is running."
-                : "The match timer is paused."}
+                ? t("The match timer is running.")
+                : t("The match timer is paused.")}
             </p>
           </div>
 
@@ -197,7 +199,7 @@ export default function DashboardPage() {
             onClick={() => navigate("/live-scouting")}
             type="button"
           >
-            Open scouting
+            {t("Open scouting")}
           </button>
         </div>
       </div>
@@ -205,21 +207,21 @@ export default function DashboardPage() {
       {/* Recent Activity */}
       <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-base font-semibold text-slate-900">
-          Recent Activity
+          {t("Recent Activity")}
         </h2>
 
         {recentEvents.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">
-            No scouting events recorded yet.
+            {t("No scouting events recorded yet.")}
           </p>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[450px] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-3 pr-4 font-medium">Shot type</th>
-                  <th className="py-3 pr-4 font-medium">Action</th>
-                  <th className="py-3 text-right font-medium">Points</th>
+                  <th className="py-3 pr-4 font-medium">{t("Shot type")}</th>
+                  <th className="py-3 pr-4 font-medium">{t("Action")}</th>
+                  <th className="py-3 text-right font-medium">{t("Points")}</th>
                 </tr>
               </thead>
 
@@ -230,11 +232,11 @@ export default function DashboardPage() {
                     className="border-b border-slate-100 last:border-0"
                   >
                     <td className="py-3 pr-4 text-slate-700">
-                      {event.shotType}
+                      {t(event.shotType)}
                     </td>
 
                     <td className="py-3 pr-4 text-slate-700">
-                      {event.action}
+                      {t(event.action)}
                     </td>
 
                     <td

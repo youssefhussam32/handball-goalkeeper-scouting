@@ -1,6 +1,7 @@
 
 import { Undo2 } from "lucide-react";
 import type { ScoutingEvent } from "../../types/scouting";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 interface EventsTableProps {
   events: ScoutingEvent[];
@@ -11,6 +12,7 @@ export default function EventsTable({
   events,
   onUndo,
 }: EventsTableProps) {
+  const { t } = useLanguage();
   const sortedEvents = [...events].reverse();
 
   return (
@@ -18,10 +20,10 @@ export default function EventsTable({
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-gray-900">
-            Recent Events
+            {t("Recent Events")}
           </h2>
           <p className="text-sm text-gray-500">
-            {events.length} events recorded
+            {events.length} {t("events recorded")}
           </p>
         </div>
 
@@ -32,7 +34,7 @@ export default function EventsTable({
           className="flex min-h-11 items-center gap-2 rounded-lg bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Undo2 size={16} />
-          Undo Last
+          {t("Undo Last")}
         </button>
       </div>
 
@@ -41,11 +43,11 @@ export default function EventsTable({
           <thead>
             <tr className="border-b bg-gray-50 text-gray-500">
               <th className="p-3">#</th>
-              <th className="p-3">Half</th>
-              <th className="p-3">Time</th>
-              <th className="p-3">Event</th>
-              <th className="p-3">Action</th>
-              <th className="p-3">Points</th>
+              <th className="p-3">{t("Half")}</th>
+              <th className="p-3">{t("Time")}</th>
+              <th className="p-3">{t("Event")}</th>
+              <th className="p-3">{t("Action")}</th>
+              <th className="p-3">{t("Points")}</th>
             </tr>
           </thead>
 
@@ -61,7 +63,9 @@ export default function EventsTable({
 
                 <td className="p-3">
                   <span className="rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">
-                    {event.half === 1 ? "1st Half" : "2nd Half"}
+                    {event.half === 1
+                      ? t("1st Half")
+                      : t("2nd Half")}
                   </span>
                 </td>
 
@@ -70,9 +74,9 @@ export default function EventsTable({
                   {String(event.time % 60).padStart(2, "0")}
                 </td>
 
-                <td className="p-3">{event.shotType}</td>
+                <td className="p-3">{t(event.shotType)}</td>
 
-                <td className="p-3">{event.action}</td>
+                <td className="p-3">{t(event.action)}</td>
 
                 <td
                   className={`p-3 font-bold ${
@@ -92,7 +96,7 @@ export default function EventsTable({
             {!events.length && (
               <tr>
                 <td colSpan={6} className="p-8 text-center text-gray-400">
-                  No events recorded yet.
+                  {t("No events recorded yet.")}
                 </td>
               </tr>
             )}

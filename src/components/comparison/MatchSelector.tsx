@@ -1,4 +1,5 @@
 import type { Match, Goalkeeper } from "../../types/scouting";
+import { useLanguage } from "../../i18n/LanguageContext";
 type MatchSelectorProps = {
   side: "A" | "B";
   matches: Match[];
@@ -22,6 +23,7 @@ export default function MatchSelector({
   selectedMatch,
   accent,
 }: MatchSelectorProps) {
+  const { t } = useLanguage();
   const isBlue = accent === "blue";
 
   const matchSelectId = `match-${side.toLowerCase()}`;
@@ -46,11 +48,13 @@ export default function MatchSelector({
 
         <div>
           <h2 className="font-semibold text-slate-900">
-            Match {side}
+            {t("Match")} {side}
           </h2>
 
           <p className="text-sm text-slate-500">
-            {side === "A" ? "First performance" : "Second performance"}
+            {side === "A"
+              ? t("First performance")
+              : t("Second performance")}
           </p>
         </div>
       </div>
@@ -61,7 +65,7 @@ export default function MatchSelector({
             htmlFor={matchSelectId}
             className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500"
           >
-            Match
+            {t("Match")}
           </label>
 
           <select
@@ -87,7 +91,7 @@ export default function MatchSelector({
             htmlFor={goalkeeperSelectId}
             className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500"
           >
-            Goalkeeper
+            {t("Goalkeeper")}
           </label>
 
           <select
@@ -102,7 +106,7 @@ export default function MatchSelector({
             }`}
           >
             {goalkeepers.length === 0 ? (
-              <option value="">No goalkeepers available</option>
+              <option value="">{t("No goalkeepers available")}</option>
             ) : (
               goalkeepers.map((keeper) => (
                 <option key={keeper.id} value={keeper.id}>
@@ -121,7 +125,7 @@ export default function MatchSelector({
           </span>
 
           <span className="shrink-0 text-xs font-semibold uppercase text-slate-400">
-            vs
+            {t("vs")}
           </span>
 
           <span className="min-w-0 truncate text-right font-medium text-slate-700">

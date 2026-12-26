@@ -13,10 +13,12 @@ import {
 import InfoCard from "../ui/InfoCard";
 import PageHeader from "../ui/PageHeader";
 import { useScouting } from "../scouting/ScoutingContext";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 const shotTypes = ["9m", "7m", "6m", "Wing"] as const;
 
 export default function ShotTypeAnalysisPage() {
+  const { t } = useLanguage();
   const { activeMatch, selectedGoalkeeper, events } = useScouting();
 
   // Defensive shot statistics
@@ -138,18 +140,18 @@ export default function ShotTypeAnalysisPage() {
 
       {/* Active Match */}
       <section className="rounded-xl border bg-white p-4">
-        <p className="text-sm text-gray-500">Active Match</p>
+        <p className="text-sm text-gray-500">{t("Active Match")}</p>
 
         <h2 className="mt-1 text-lg font-bold text-gray-900">
-          {activeMatch?.matchName ?? "No match selected"}
+          {activeMatch?.matchName ?? t("No match selected")}
         </h2>
 
         <p className="mt-1 text-sm text-gray-500">
-          Goalkeeper:{" "}
+          {t("Goalkeeper")}:{" "}
           <strong>
             {selectedGoalkeeper
               ? `${selectedGoalkeeper.name} (#${selectedGoalkeeper.jerseyNumber})`
-              : "None selected"}
+              : t("None selected")}
           </strong>
         </p>
       </section>
@@ -180,7 +182,7 @@ export default function ShotTypeAnalysisPage() {
       {/* Save Percentage by Shot Type */}
       <section className="rounded-xl border bg-white p-5 shadow-sm">
         <h2 className="mb-5 text-lg font-bold text-gray-900">
-          Save Percentage by Shot Type
+          {t("Save Percentage by Shot Type")}
         </h2>
 
         <div className="space-y-5">
@@ -188,7 +190,7 @@ export default function ShotTypeAnalysisPage() {
             <div key={item.type} className="space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="font-semibold text-gray-800">
-                  {item.type}
+                  {t(item.type)}
                 </span>
 
                 <span className="font-bold text-gray-900">
@@ -204,7 +206,7 @@ export default function ShotTypeAnalysisPage() {
               </div>
 
               <p className="text-xs text-gray-500">
-                {item.saves} saves / {item.attempts} attempts
+                {item.saves} {t("saves")} / {item.attempts} {t("attempts")}
               </p>
             </div>
           ))}
@@ -214,7 +216,7 @@ export default function ShotTypeAnalysisPage() {
       {/* Saves vs Goals Chart */}
       <section className="rounded-xl border bg-white p-5 shadow-sm">
         <h2 className="mb-5 text-lg font-bold text-gray-900">
-          Saves vs Goals
+          {t("Saves vs Goals")}
         </h2>
 
         <div className="h-80 w-full">
@@ -228,14 +230,14 @@ export default function ShotTypeAnalysisPage() {
 
               <Bar
                 dataKey="saves"
-                name="Saves"
+                name={t("Saves")}
                 fill="#16a34a"
                 radius={[5, 5, 0, 0]}
               />
 
               <Bar
                 dataKey="goals"
-                name="Goals"
+                name={t("Goals")}
                 fill="#dc2626"
                 radius={[5, 5, 0, 0]}
               />
@@ -247,7 +249,7 @@ export default function ShotTypeAnalysisPage() {
       {/* Goalkeeper Shot Breakdown */}
       <section className="space-y-4 rounded-xl border bg-white p-5 shadow-sm">
         <h2 className="text-lg font-bold text-gray-900">
-          Goalkeeper Shot Breakdown
+          {t("Goalkeeper Shot Breakdown")}
         </h2>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -282,7 +284,7 @@ export default function ShotTypeAnalysisPage() {
             <BarChart
               data={[
                 {
-                  result: "Goalkeeper Shots",
+                  result: t("Goalkeeper Shots"),
                   scores: goalkeeperScores,
                   misses: goalkeeperMisses,
                 },
@@ -296,14 +298,14 @@ export default function ShotTypeAnalysisPage() {
 
               <Bar
                 dataKey="scores"
-                name="Goals Scored"
+                name={t("Goals Scored")}
                 fill="#16a34a"
                 radius={[5, 5, 0, 0]}
               />
 
               <Bar
                 dataKey="misses"
-                name="Shots Missed"
+                name={t("Shots Missed")}
                 fill="#dc2626"
                 radius={[5, 5, 0, 0]}
               />
@@ -315,7 +317,7 @@ export default function ShotTypeAnalysisPage() {
       {/* Fastbreak Pass Breakdown */}
       <section className="space-y-4 rounded-xl border bg-white p-5 shadow-sm">
         <h2 className="text-lg font-bold text-gray-900">
-          Fastbreak Pass Breakdown
+          {t("Fastbreak Pass Breakdown")}
         </h2>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -360,7 +362,7 @@ export default function ShotTypeAnalysisPage() {
             <BarChart
               data={[
                 {
-                  result: "Fastbreak Passes",
+                  result: t("Fastbreak Passes"),
                   scores: playerScores,
                   noScore: playerDoesntScore,
                   missPass: missPasses,
@@ -375,21 +377,21 @@ export default function ShotTypeAnalysisPage() {
 
               <Bar
                 dataKey="scores"
-                name="Player Scores"
+                name={t("Player Scores")}
                 fill="#16a34a"
                 radius={[5, 5, 0, 0]}
               />
 
               <Bar
                 dataKey="noScore"
-                name="Player Doesn't Score"
+                name={t("Player Doesn't Score")}
                 fill="#eab308"
                 radius={[5, 5, 0, 0]}
               />
 
               <Bar
                 dataKey="missPass"
-                name="Miss Pass"
+                name={t("Miss Pass")}
                 fill="#dc2626"
                 radius={[5, 5, 0, 0]}
               />

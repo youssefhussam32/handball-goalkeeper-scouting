@@ -1,6 +1,9 @@
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
+
 import type { ShotType, ScoutingAction } from "../../types/scouting";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 interface ScoutingButtonsProps {
   onRecord: (
@@ -60,16 +63,8 @@ const sections: ScoutingSection[] = [
   {
     type: "Goalkeeper Shot",
     actions: [
-      {
-        label: "SCORES +7",
-        action: "Goalkeeper Scores",
-        points: 7,
-      },
-      {
-        label: "MISSES -2",
-        action: "Goalkeeper Misses",
-        points: -2,
-      },
+      { label: "SCORES +7", action: "Goalkeeper Scores", points: 7 },
+      { label: "MISSES -2", action: "Goalkeeper Misses", points: -2 },
     ],
   },
 ];
@@ -77,17 +72,23 @@ const sections: ScoutingSection[] = [
 export default function ScoutingButtons({
   onRecord,
 }: ScoutingButtonsProps) {
+  const { t } = useLanguage();
+
   const [savingAction, setSavingAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState("");
+
+  // Prevent duplicate clicks before React updates the state.
+  const isSaving = useRef(false);
 
   const handleRecord = async (
     shotType: ShotType,
     item: ScoutingButtonAction
   ) => {
-    if (savingAction !== null) return;
+    if (isSaving.current) return;
 
     const actionKey = `${shotType}-${item.action}`;
 
+    isSaving.current = true;
     setSavingAction(actionKey);
     setFeedback("");
 
@@ -97,14 +98,20 @@ export default function ScoutingButtons({
       const pointsText =
         item.points > 0 ? `+${item.points}` : String(item.points);
 
-      setFeedback(`${shotType}: ${item.action} (${pointsText}) recorded.`);
+      setFeedback(
+        `${shotType}: ${item.action} (${pointsText}) recorded.`
+      );
     } catch (error) {
       setFeedback(
         error instanceof Error
           ? error.message
           : "Could not save the event."
       );
-    } finally {
+      } finally {
+      // Keep the loading indicator visible for at least 600ms.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      isSaving.current = false;
       setSavingAction(null);
     }
   };
@@ -112,12 +119,18 @@ export default function ScoutingButtons({
   return (
     <div className="space-y-4">
       {sections.map((section) => (
-        <div key={section.type} className="rounded-xl border bg-white p-4">
-          <h2 className="mb-3 text-lg font-bold">{section.type}</h2>
+        <div
+          key={section.type}
+          className="rounded-xl border bg-white p-4"
+        >
+          <h2 className="mb-3 text-lg font-bold">
+            {section.type}
+          </h2>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {section.actions.map((item) => {
               const actionKey = `${section.type}-${item.action}`;
+              const isThisSaving = savingAction === actionKey;
 
               return (
                 <button
@@ -125,7 +138,7 @@ export default function ScoutingButtons({
                   type="button"
                   disabled={savingAction !== null}
                   onClick={() => handleRecord(section.type, item)}
-                  className={`min-h-16 rounded-xl px-3 py-4 font-bold transition active:scale-95 disabled:cursor-wait disabled:opacity-50 ${
+                  className={`flex min-h-16 items-center justify-center gap-2 rounded-xl px-3 py-4 font-bold transition active:scale-95 disabled:cursor-wait disabled:opacity-50 ${
                     item.points > 0
                       ? "bg-green-100 text-green-800 hover:bg-green-200"
                       : item.points < 0
@@ -133,7 +146,14 @@ export default function ScoutingButtons({
                         : "bg-gray-100 text-gray-800 hover:bg-gray-200"
                   }`}
                 >
-                  {savingAction === actionKey ? "Saving..." : item.label}
+                  {isThisSaving ? (
+                    <>
+                      <LoaderCircle className="size-4 animate-spin" />
+                      <span>{t("Saving...")}</span>
+                    </>
+                  ) : (
+                    t(item.label)
+                  )}
                 </button>
               );
             })}

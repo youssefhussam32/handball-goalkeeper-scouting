@@ -10,9 +10,11 @@ import {
 } from "lucide-react";
 
 import PageHeader from "../ui/PageHeader";
+import { useToast } from "../ui/ToastProvider";
 import { useScouting } from "../scouting/ScoutingContext";
 import { db } from "../../db/database";
 import type { Goalkeeper } from "../../types/scouting";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 interface GoalkeeperDraft {
   id: number;
@@ -24,7 +26,105 @@ interface ExistingGoalkeeper extends Goalkeeper {
   duplicateIds: number[];
 }
 
+interface MatchInfoDraft {
+  matchName: string;
+  competition: string;
+  matchDate: string;
+  homeTeam: string;
+  awayTeam: string;
+  venue: string;
+  goalkeeperDrafts: GoalkeeperDraft[];
+  selectedExistingIds: number[];
+  goalkeeperSearch: string;
+}
+
+const MATCH_INFO_DRAFT_KEY = "handball-scouting-match-info-draft";
+
+const createDefaultDraft = (): MatchInfoDraft => ({
+  matchName: "",
+  competition: "",
+  matchDate: new Date().toISOString().slice(0, 10),
+  homeTeam: "",
+  awayTeam: "",
+  venue: "",
+  goalkeeperDrafts: [
+    {
+      id: 1,
+      name: "",
+      jerseyNumber: "",
+    },
+  ],
+  selectedExistingIds: [],
+  goalkeeperSearch: "",
+});
+
+const loadMatchInfoDraft = (): MatchInfoDraft => {
+  const defaults = createDefaultDraft();
+
+  try {
+    const saved = localStorage.getItem(MATCH_INFO_DRAFT_KEY);
+
+    if (!saved) return defaults;
+
+    const parsed = JSON.parse(saved) as Partial<MatchInfoDraft>;
+
+    return {
+      matchName:
+        typeof parsed.matchName === "string"
+          ? parsed.matchName
+          : defaults.matchName,
+
+      competition:
+        typeof parsed.competition === "string"
+          ? parsed.competition
+          : defaults.competition,
+
+      matchDate:
+        typeof parsed.matchDate === "string"
+          ? parsed.matchDate
+          : defaults.matchDate,
+
+      homeTeam:
+        typeof parsed.homeTeam === "string"
+          ? parsed.homeTeam
+          : defaults.homeTeam,
+
+      awayTeam:
+        typeof parsed.awayTeam === "string"
+          ? parsed.awayTeam
+          : defaults.awayTeam,
+
+      venue:
+        typeof parsed.venue === "string"
+          ? parsed.venue
+          : defaults.venue,
+
+      goalkeeperDrafts:
+        Array.isArray(parsed.goalkeeperDrafts) &&
+        parsed.goalkeeperDrafts.length > 0
+          ? parsed.goalkeeperDrafts
+          : defaults.goalkeeperDrafts,
+
+      selectedExistingIds: Array.isArray(parsed.selectedExistingIds)
+        ? parsed.selectedExistingIds.filter(
+            (id): id is number => typeof id === "number"
+          )
+        : defaults.selectedExistingIds,
+
+      goalkeeperSearch:
+        typeof parsed.goalkeeperSearch === "string"
+          ? parsed.goalkeeperSearch
+          : defaults.goalkeeperSearch,
+    };
+  } catch {
+    return defaults;
+  }
+};
+
 export default function MatchInfoPage() {
+  const { t } = useLanguage();
+  const toast = useToast();
+
   const {
     activeMatch,
     selectMatch,
@@ -34,37 +134,72 @@ export default function MatchInfoPage() {
     isRunning,
   } = useScouting();
 
-  const [matchName, setMatchName] = useState("");
-  const [competition, setCompetition] = useState("");
-  const [matchDate, setMatchDate] = useState(
-    new Date().toISOString().slice(0, 10)
-  );
-  const [homeTeam, setHomeTeam] = useState("");
-  const [awayTeam, setAwayTeam] = useState("");
-  const [venue, setVenue] = useState("");
+  // Load unfinished form information once when this page mounts.
+  const [initialDraft] = useState<MatchInfoDraft>(loadMatchInfoDraft);
+
+  const [matchName, setMatchName] = useState(initialDraft.matchName);
+  const [competition, setCompetition] = useState(initialDraft.competition);
+  const [matchDate, setMatchDate] = useState(initialDraft.matchDate);
+  const [homeTeam, setHomeTeam] = useState(initialDraft.homeTeam);
+  const [awayTeam, setAwayTeam] = useState(initialDraft.awayTeam);
+  const [venue, setVenue] = useState(initialDraft.venue);
 
   const [goalkeeperDrafts, setGoalkeeperDrafts] = useState<
     GoalkeeperDraft[]
-  >([{ id: 1, name: "", jerseyNumber: "" }]);
+  >(initialDraft.goalkeeperDrafts);
 
   const [existingGoalkeepers, setExistingGoalkeepers] = useState<
     ExistingGoalkeeper[]
   >([]);
 
   const [selectedExistingIds, setSelectedExistingIds] = useState<number[]>(
-    []
+    initialDraft.selectedExistingIds
   );
 
-  const [goalkeeperSearch, setGoalkeeperSearch] = useState("");
+  const [goalkeeperSearch, setGoalkeeperSearch] = useState(
+    initialDraft.goalkeeperSearch
+  );
 
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
   const [refreshVersion, setRefreshVersion] = useState(0);
 
   const inputClass =
     "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+
+  // Automatically save unfinished form information in localStorage.
+  useEffect(() => {
+    const draft: MatchInfoDraft = {
+      matchName,
+      competition,
+      matchDate,
+      homeTeam,
+      awayTeam,
+      venue,
+      goalkeeperDrafts,
+      selectedExistingIds,
+      goalkeeperSearch,
+    };
+
+    try {
+      localStorage.setItem(
+        MATCH_INFO_DRAFT_KEY,
+        JSON.stringify(draft)
+      );
+    } catch (err) {
+      console.error("Could not save Match Info draft:", err);
+    }
+  }, [
+    matchName,
+    competition,
+    matchDate,
+    homeTeam,
+    awayTeam,
+    venue,
+    goalkeeperDrafts,
+    selectedExistingIds,
+    goalkeeperSearch,
+  ]);
 
   // Load all goalkeeper records and display each goalkeeper only once.
   useEffect(() => {
@@ -81,10 +216,7 @@ export default function MatchInfoPage() {
         for (const goalkeeper of savedGoalkeepers) {
           if (goalkeeper.id === undefined) continue;
 
-          const normalizedName = goalkeeper.name
-            .trim()
-            .toLowerCase();
-
+          const normalizedName = goalkeeper.name.trim().toLowerCase();
           const normalizedNumber = goalkeeper.jerseyNumber
             .trim()
             .toLowerCase();
@@ -121,17 +253,20 @@ export default function MatchInfoPage() {
         }
       } catch {
         if (!cancelled) {
-          setError("Could not load existing goalkeepers.");
+          toast.error(
+            t("Loading failed"),
+            t("Could not load existing goalkeepers.")
+          );
         }
       }
     };
 
-    loadExistingGoalkeepers();
+    void loadExistingGoalkeepers();
 
     return () => {
       cancelled = true;
     };
-  }, [refreshVersion]);
+  }, [refreshVersion, toast, t]);
 
   const filteredGoalkeepers = existingGoalkeepers.filter(
     (goalkeeper) => {
@@ -190,13 +325,11 @@ export default function MatchInfoPage() {
     goalkeeper: ExistingGoalkeeper
   ) => {
     const confirmed = window.confirm(
-      `Permanently delete ${goalkeeper.name} (#${goalkeeper.jerseyNumber})?\n\nThis goalkeeper has ${goalkeeper.duplicateIds.length} record(s) across previous matches.\n\nAll these records and their associated scouting events will be permanently deleted. This action cannot be undone.`
+      `${t("Permanently delete")} ${goalkeeper.name} (#${goalkeeper.jerseyNumber})?\n\n${t("This goalkeeper has")} ${goalkeeper.duplicateIds.length} ${t("record(s) across previous matches.")}\n\n${t("All these records and their associated scouting events will be permanently deleted. This action cannot be undone.")}`
     );
 
     if (!confirmed) return;
 
-    setError("");
-    setMessage("");
     setIsDeleting(true);
 
     try {
@@ -210,12 +343,18 @@ export default function MatchInfoPage() {
 
       setRefreshVersion((current) => current + 1);
 
-      setMessage(`${goalkeeper.name} was deleted successfully.`);
+      toast.success(
+        t("Goalkeeper deleted!"),
+        `${goalkeeper.name} ${t("was deleted successfully.")}`
+      );
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not delete goalkeeper."
+      toast.error(
+        t("Delete failed"),
+        t(
+          err instanceof Error
+            ? err.message
+            : "Could not delete goalkeeper."
+        )
       );
 
       setRefreshVersion((current) => current + 1);
@@ -235,25 +374,30 @@ export default function MatchInfoPage() {
     if (!goalkeeper) return;
 
     const confirmed = window.confirm(
-      `Delete ${goalkeeper.name} (#${goalkeeper.jerseyNumber}) from the active match?\n\nAll scouting events recorded for this goalkeeper in this match will also be permanently deleted.`
+      `${t("Delete")} ${goalkeeper.name} (#${goalkeeper.jerseyNumber}) ${t("from the active match?")}\n\n${t("All scouting events recorded for this goalkeeper in this match will also be permanently deleted.")}`
     );
 
     if (!confirmed) return;
 
-    setError("");
-    setMessage("");
     setIsDeleting(true);
 
     try {
       await deleteGoalkeeper(goalkeeperId);
 
       setRefreshVersion((current) => current + 1);
-      setMessage(`${goalkeeper.name} was deleted from the active match.`);
+
+      toast.success(
+        t("Goalkeeper deleted!"),
+        `${goalkeeper.name} ${t("was deleted from the active match.")}`
+      );
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not delete goalkeeper."
+      toast.error(
+        t("Delete failed"),
+        t(
+          err instanceof Error
+            ? err.message
+            : "Could not delete goalkeeper."
+        )
       );
     } finally {
       setIsDeleting(false);
@@ -265,11 +409,11 @@ export default function MatchInfoPage() {
   ) => {
     event.preventDefault();
 
-    setError("");
-    setMessage("");
-
     if (isRunning) {
-      setError("Pause the match timer before creating another match.");
+      toast.warning(
+        t("Timer is running"),
+        t("Pause the match timer before creating another match.")
+      );
       return;
     }
 
@@ -286,8 +430,9 @@ export default function MatchInfoPage() {
     );
 
     if (hasIncompleteRow) {
-      setError(
-        "Complete or remove every partially filled goalkeeper row."
+      toast.warning(
+        t("Incomplete goalkeeper information"),
+        t("Complete or remove every partially filled goalkeeper row.")
       );
       return;
     }
@@ -296,8 +441,9 @@ export default function MatchInfoPage() {
       validGoalkeepers.length === 0 &&
       selectedExistingIds.length === 0
     ) {
-      setError(
-        "Select at least one existing goalkeeper or add a new one."
+      toast.warning(
+        t("No goalkeeper selected"),
+        t("Select at least one existing goalkeeper or add a new one.")
       );
       return;
     }
@@ -309,8 +455,9 @@ export default function MatchInfoPage() {
     );
 
     if (selectedExisting.length !== selectedExistingIds.length) {
-      setError(
-        "One or more selected goalkeepers are no longer available."
+      toast.error(
+        t("Goalkeeper unavailable"),
+        t("One or more selected goalkeepers are no longer available.")
       );
       return;
     }
@@ -363,8 +510,19 @@ export default function MatchInfoPage() {
 
       await selectMatch(savedMatch);
 
+      // Clear the saved draft after the match is successfully saved.
+      try {
+        localStorage.removeItem(MATCH_INFO_DRAFT_KEY);
+      } catch (err) {
+        console.error("Could not clear Match Info draft:", err);
+      }
+
       setRefreshVersion((current) => current + 1);
-      setMessage("Match and goalkeepers saved successfully.");
+
+      toast.success(
+        t("Match saved successfully!"),
+        t("Your match and goalkeepers have been saved.")
+      );
 
       setMatchName("");
       setCompetition("");
@@ -384,10 +542,13 @@ export default function MatchInfoPage() {
       setSelectedExistingIds([]);
       setGoalkeeperSearch("");
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong while saving."
+      toast.error(
+        t("Save failed"),
+        t(
+          err instanceof Error
+            ? err.message
+            : "Something went wrong while saving."
+        )
       );
     } finally {
       setIsSaving(false);
@@ -401,24 +562,6 @@ export default function MatchInfoPage() {
         description="Create matches and register goalkeepers."
       />
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-        >
-          {error}
-        </div>
-      )}
-
-      {message && (
-        <div
-          role="status"
-          className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700"
-        >
-          {message}
-        </div>
-      )}
-
       {/* Active Match */}
       {activeMatch && (
         <section className="rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-white p-5 shadow-sm">
@@ -429,7 +572,7 @@ export default function MatchInfoPage() {
 
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
-                Current Active Match
+                {t("Current Active Match")}
               </p>
 
               <h2 className="mt-1 text-lg font-bold text-slate-900">
@@ -443,7 +586,7 @@ export default function MatchInfoPage() {
           </div>
 
           <div className="mt-4 border-t border-blue-100 pt-3 text-sm text-slate-600">
-            {goalkeepers.length} registered goalkeeper(s)
+            {goalkeepers.length} {t("registered goalkeeper(s)")}
           </div>
         </section>
       )}
@@ -452,13 +595,13 @@ export default function MatchInfoPage() {
         {/* Match Details */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="mb-4 text-lg font-bold text-slate-900">
-            Match Details
+            {t("Match Details")}
           </h2>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-sm font-medium">
-                Match Name *
+                {t("Match Name *")}
               </label>
 
               <input
@@ -472,7 +615,7 @@ export default function MatchInfoPage() {
 
             <div>
               <label className="mb-1 block text-sm font-medium">
-                Competition
+                {t("Competition")}
               </label>
 
               <input
@@ -485,7 +628,7 @@ export default function MatchInfoPage() {
 
             <div>
               <label className="mb-1 block text-sm font-medium">
-                Match Date *
+                {t("Match Date *")}
               </label>
 
               <input
@@ -499,7 +642,7 @@ export default function MatchInfoPage() {
 
             <div>
               <label className="mb-1 block text-sm font-medium">
-                Venue
+                {t("Venue")}
               </label>
 
               <input
@@ -512,7 +655,7 @@ export default function MatchInfoPage() {
 
             <div>
               <label className="mb-1 block text-sm font-medium">
-                Home Team *
+                {t("Home Team *")}
               </label>
 
               <input
@@ -526,7 +669,7 @@ export default function MatchInfoPage() {
 
             <div>
               <label className="mb-1 block text-sm font-medium">
-                Away Team *
+                {t("Away Team *")}
               </label>
 
               <input
@@ -545,11 +688,11 @@ export default function MatchInfoPage() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                Add New Goalkeepers
+                {t("Add New Goalkeepers")}
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
-                Register goalkeepers who are not already in your records.
+                {t("Register goalkeepers who are not already in your records.")}
               </p>
             </div>
 
@@ -560,7 +703,7 @@ export default function MatchInfoPage() {
               className="flex min-h-11 items-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus size={17} />
-              Add Goalkeeper
+              {t("Add Goalkeeper")}
             </button>
           </div>
 
@@ -572,7 +715,7 @@ export default function MatchInfoPage() {
               >
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-500">
-                    Goalkeeper {index + 1} — Name
+                    {t("Goalkeeper")} {index + 1} — {t("Name")}
                   </label>
 
                   <input
@@ -592,7 +735,7 @@ export default function MatchInfoPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-500">
-                    Jersey Number
+                    {t("Jersey Number")}
                   </label>
 
                   <input
@@ -621,10 +764,10 @@ export default function MatchInfoPage() {
                       isRunning
                     }
                     className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-3 text-sm text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30 sm:w-auto"
-                    aria-label={`Remove goalkeeper ${index + 1}`}
+                    aria-label={`${t("Remove goalkeeper")} ${index + 1}`}
                   >
                     <Trash2 size={17} />
-                    <span className="sm:hidden">Remove</span>
+                    <span className="sm:hidden">{t("Remove")}</span>
                   </button>
                 </div>
               </div>
@@ -639,10 +782,10 @@ export default function MatchInfoPage() {
             <Save size={18} />
 
             {isRunning
-              ? "Pause the match before creating another"
+              ? t("Pause the match before creating another")
               : isSaving
-                ? "Saving..."
-                : "Save Match Information"}
+                ? t("Saving...")
+                : t("Save Match Information")}
           </button>
         </section>
 
@@ -651,16 +794,16 @@ export default function MatchInfoPage() {
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                Existing Goalkeepers
+                {t("Existing Goalkeepers")}
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
-                Select previously registered goalkeepers for this match.
+                {t("Select previously registered goalkeepers for this match.")}
               </p>
             </div>
 
             <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
-              {selectedExistingIds.length} Selected
+              {selectedExistingIds.length} {t("Selected")}
             </span>
           </div>
 
@@ -687,16 +830,16 @@ export default function MatchInfoPage() {
               />
 
               <p className="font-semibold text-slate-700">
-                No existing goalkeepers
+                {t("No existing goalkeepers")}
               </p>
 
               <p className="mt-1 text-sm text-slate-500">
-                Register your first goalkeeper above.
+                {t("Register your first goalkeeper above.")}
               </p>
             </div>
           ) : filteredGoalkeepers.length === 0 ? (
             <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
-              No goalkeepers match your search.
+              {t("No goalkeepers match your search.")}
             </p>
           ) : (
             <div className="space-y-3">
@@ -738,7 +881,7 @@ export default function MatchInfoPage() {
                         </p>
 
                         <p className="mt-1 text-xs text-slate-500">
-                          Jersey #{goalkeeper.jerseyNumber}
+                          {t("Jersey Number")} #{goalkeeper.jerseyNumber}
                         </p>
                       </div>
                     </label>
@@ -747,20 +890,20 @@ export default function MatchInfoPage() {
                       {isSelected && (
                         <span className="flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-700">
                           <CheckCircle2 size={13} />
-                          Selected
+                          {t("Selected")}
                         </span>
                       )}
 
                       <button
                         type="button"
-                        disabled={isRunning || isDeleting || isSaving}
+                        disabled={isSaving || isDeleting || isRunning}
                         onClick={() =>
                           handleDeleteExistingGoalkeeper(goalkeeper)
                         }
                         className="flex min-h-10 items-center gap-1.5 rounded-lg border border-red-200 px-3 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 size={15} />
-                        Delete
+                        {t("Delete")}
                       </button>
                     </div>
                   </div>
@@ -771,11 +914,11 @@ export default function MatchInfoPage() {
 
           <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
             <p className="text-sm text-slate-500">
-              Available: {filteredGoalkeepers.length}
+              {t("Available")}: {filteredGoalkeepers.length}
             </p>
 
             <p className="text-sm font-semibold text-blue-700">
-              Selected: {selectedExistingIds.length}
+              {t("Selected")}: {selectedExistingIds.length}
             </p>
           </div>
         </section>
@@ -785,17 +928,17 @@ export default function MatchInfoPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-4">
               <h2 className="text-lg font-bold text-slate-900">
-                Registered Goalkeepers in Active Match
+                {t("Registered Goalkeepers in Active Match")}
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
-                Goalkeepers currently registered in {activeMatch.matchName}.
+                {t("Goalkeepers currently registered in")} {activeMatch.matchName}.
               </p>
             </div>
 
             {goalkeepers.length === 0 ? (
               <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">
-                No goalkeepers registered for this match.
+                {t("No goalkeepers registered for this match.")}
               </p>
             ) : (
               <div className="space-y-2">
@@ -810,19 +953,19 @@ export default function MatchInfoPage() {
 
                         {selectedGoalkeeper?.id === goalkeeper.id && (
                           <span className="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-700">
-                            Selected
+                            {t("Selected")}
                           </span>
                         )}
                       </p>
 
                       <p className="mt-1 text-xs text-slate-500">
-                        Jersey #{goalkeeper.jerseyNumber}
+                        {t("Jersey Number")} #{goalkeeper.jerseyNumber}
                       </p>
                     </div>
 
                     <button
                       type="button"
-                      disabled={isRunning || isDeleting}
+                      disabled={isRunning || isDeleting || isSaving}
                       onClick={() =>
                         goalkeeper.id !== undefined &&
                         handleDeleteActiveGoalkeeper(goalkeeper.id)
@@ -830,7 +973,7 @@ export default function MatchInfoPage() {
                       className="flex min-h-10 items-center gap-2 rounded-lg border border-red-200 px-3 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Trash2 size={16} />
-                      Delete
+                      {t("Delete")}
                     </button>
                   </div>
                 ))}

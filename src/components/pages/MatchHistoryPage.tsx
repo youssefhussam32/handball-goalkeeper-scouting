@@ -4,8 +4,10 @@ import { History, Trash2 } from "lucide-react";
 import PageHeader from "../ui/PageHeader";
 import MatchHistory from "../matches/MatchHistory";
 import { useScouting } from "../scouting/ScoutingContext";
+import { useLanguage } from "../../i18n/LanguageContext";
 
 export default function MatchHistoryPage() {
+  const { t } = useLanguage();
   const {
     activeMatch,
     selectMatch,
@@ -33,7 +35,7 @@ export default function MatchHistoryPage() {
     name: string,
   ) => {
     const confirmed = window.confirm(
-      `Are you sure you want to delete "${name}"?\n\nAll goalkeepers and scouting events belonging to this match will also be deleted.`,
+      `${t("Are you sure you want to delete")} "${name}"?\n\n${t("All goalkeepers and scouting events belonging to this match will also be deleted.")}`,
     );
 
     if (!confirmed) return;
@@ -48,7 +50,7 @@ export default function MatchHistoryPage() {
 
   const handleDeleteAllHistory = async () => {
     const confirmed = window.confirm(
-      "Are you sure you want to delete ALL match history?\n\nThis will permanently delete every saved match, goalkeeper, and scouting event.",
+      `${t("Are you sure you want to delete ALL match history?")}\n\n${t("This will permanently delete every saved match, goalkeeper, and scouting event.")}`,
     );
 
     if (!confirmed) return;
@@ -126,13 +128,13 @@ export default function MatchHistoryPage() {
               role="alert"
               className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700"
             >
-              {error}
+              {t(error)}
             </p>
           )}
 
           {message && (
             <p className="mt-4 rounded-lg bg-blue-50 p-3 text-sm text-blue-700">
-              {message}
+              {t(message)}
             </p>
           )}
         </section>

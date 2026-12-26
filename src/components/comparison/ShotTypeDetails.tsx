@@ -1,3 +1,5 @@
+import { useLanguage } from "../../i18n/LanguageContext";
+
 type ShotTypeStat = {
   type: string;
   saves: number;
@@ -17,14 +19,16 @@ export default function ShotTypeDetails({
   shotStatisticsA,
   shotStatisticsB,
 }: ShotTypeDetailsProps) {
+  const { t } = useLanguage();
+
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-100 p-5">
         <h2 className="text-sm font-semibold text-slate-800">
-          Shot type details
+          {t("Shot type details")}
         </h2>
         <p className="mt-1 text-xs text-slate-500">
-          Saves, goals, and save rate for each shooting position.
+          {t("Saves, goals, and save rate for each shooting position.")}
         </p>
       </div>
 
@@ -36,32 +40,32 @@ export default function ShotTypeDetails({
                 rowSpan={2}
                 className="px-5 py-3 text-left font-semibold text-slate-600"
               >
-                Shot type
+                {t("Shot type")}
               </th>
 
               <th
                 colSpan={3}
                 className="px-3 py-3 text-center font-semibold text-blue-600"
               >
-                Match A
+                {t("Match A")}
               </th>
 
               <th
                 colSpan={3}
                 className="px-3 py-3 text-center font-semibold text-violet-600"
               >
-                Match B
+                {t("Match B")}
               </th>
             </tr>
 
             <tr className="border-b border-slate-100 bg-slate-50 text-xs text-slate-500">
-              <th className="px-3 py-2 text-center">Saves</th>
-              <th className="px-3 py-2 text-center">Goals</th>
-              <th className="px-3 py-2 text-center">Save %</th>
+              <th className="px-3 py-2 text-center">{t("Saves")}</th>
+              <th className="px-3 py-2 text-center">{t("Goals")}</th>
+              <th className="px-3 py-2 text-center">{t("Save %")}</th>
 
-              <th className="px-3 py-2 text-center">Saves</th>
-              <th className="px-3 py-2 text-center">Goals</th>
-              <th className="px-3 py-2 text-center">Save %</th>
+              <th className="px-3 py-2 text-center">{t("Saves")}</th>
+              <th className="px-3 py-2 text-center">{t("Goals")}</th>
+              <th className="px-3 py-2 text-center">{t("Save %")}</th>
             </tr>
           </thead>
 

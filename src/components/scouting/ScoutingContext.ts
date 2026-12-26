@@ -1,4 +1,3 @@
-
 import { createContext, useContext } from "react";
 
 import type {
@@ -44,6 +43,7 @@ export type ScoutingContextValue = {
   // Timer controls
   startMatch: () => void;
   startSecondHalf: () => void;
+  returnToFirstHalf: () => void;
   pauseMatch: () => void;
   resetTimer: () => void;
 

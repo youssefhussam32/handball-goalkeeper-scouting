@@ -63,6 +63,32 @@ export default function DashboardPage() {
         ? (goalkeeperGoals / goalkeeperShotEvents.length) * 100
         : 0;
 
+    const fastbreakEvents = events.filter(
+      (event) => event.shotType === "Fastbreak Pass",
+    );
+
+    const fastbreakPlayerScores = fastbreakEvents.filter(
+      (event) => event.action === "Player Scores",
+    ).length;
+
+    const fastbreakPlayerDoesntScore = fastbreakEvents.filter(
+      (event) => event.action === "Player Doesn't Score",
+    ).length;
+
+    const fastbreakMissPasses = fastbreakEvents.filter(
+      (event) => event.action === "Miss Pass",
+    ).length;
+
+    const fastbreakPoints = fastbreakEvents.reduce(
+      (total, event) => total + event.points,
+      0,
+    );
+
+    const fastbreakSuccessRate =
+      fastbreakEvents.length > 0
+        ? (fastbreakPlayerScores / fastbreakEvents.length) * 100
+        : 0;
+
     return {
       saves,
       goals,
@@ -75,6 +101,14 @@ export default function DashboardPage() {
       goalkeeperMisses,
       goalkeeperShotPoints,
       goalkeeperShotSuccessRate,
+      fastbreakEvents: fastbreakEvents.length,
+      fastbreakPlayerScores,
+      fastbreakPlayerDoesntScore,
+      fastbreakMissPasses,
+      fastbreakUnsuccessfulOutcomes:
+        fastbreakPlayerDoesntScore + fastbreakMissPasses,
+      fastbreakPoints,
+      fastbreakSuccessRate,
     };
   }, [events]);
 
@@ -176,6 +210,60 @@ export default function DashboardPage() {
 
         <p className="mt-4 text-xs text-slate-500">
           {t("Success Rate = Goals Scored ÷ Total Goalkeeper Shots × 100.")}
+        </p>
+      </section>
+
+      {/* Fastbreak Performance */}
+      <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="mb-4">
+          <h2 className="text-base font-semibold text-slate-900">
+            {t("Fastbreak Pass Breakdown")}
+          </h2>
+
+          <p className="mt-1 text-sm text-slate-500">
+            {t("Goalkeeper outlet pass performance and teammate outcomes.")}
+          </p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <InfoCard
+            label="Total Passes"
+            value={String(statistics.fastbreakEvents)}
+          />
+
+          <InfoCard
+            label="Player Scores"
+            value={String(statistics.fastbreakPlayerScores)}
+          />
+
+          <InfoCard
+            label="Player Doesn't Score"
+            value={String(statistics.fastbreakPlayerDoesntScore)}
+          />
+
+          <InfoCard
+            label="Miss Pass"
+            value={String(statistics.fastbreakMissPasses)}
+          />
+
+          <InfoCard
+            label="Unsuccessful Outcomes"
+            value={String(statistics.fastbreakUnsuccessfulOutcomes)}
+          />
+
+          <InfoCard
+            label="Success Rate"
+            value={`${statistics.fastbreakSuccessRate.toFixed(1)}%`}
+          />
+
+          <InfoCard
+            label="Fastbreak Points"
+            value={`${statistics.fastbreakPoints > 0 ? "+" : ""}${statistics.fastbreakPoints}`}
+          />
+        </div>
+
+        <p className="mt-4 text-xs text-slate-500">
+          {t("Unsuccessful Outcomes = Player Doesn't Score + Miss Pass. Success Rate = Player Scores ÷ Total Passes × 100.")}
         </p>
       </section>
 

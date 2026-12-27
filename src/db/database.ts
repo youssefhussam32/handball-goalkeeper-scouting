@@ -65,6 +65,20 @@ class ScoutingDatabase extends Dexie {
       goalkeepers: "++id, matchId, name, jerseyNumber",
       events: "++id, matchId, goalkeeperId, half, time, shotType",
     });
+
+    // Version 4: Store event periods instead of limiting events to halves.
+    this.version(4)
+      .stores({
+        matches: "++id, matchDate, createdAt",
+        goalkeepers: "++id, matchId, name, jerseyNumber",
+        events: "++id, matchId, goalkeeperId, period, time, shotType",
+      })
+      .upgrade(async (transaction) => {
+        await transaction.table("events").toCollection().modify((event) => {
+          event.period = event.half ?? 1;
+          delete event.half;
+        });
+      });
   }
 }
 

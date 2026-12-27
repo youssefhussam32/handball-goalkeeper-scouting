@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
+  Download,
   Trophy,
   Trash2,
 } from "lucide-react";
@@ -9,6 +10,7 @@ import {
 import { db } from "../../db/database";
 import type { Match } from "../../types/scouting";
 import { useLanguage } from "../../i18n/LanguageContext";
+import { exportMatchAsJson } from "../../utils/matchTransfer";
 
 interface MatchHistoryProps {
   activeMatch: Match | null;
@@ -30,6 +32,8 @@ export default function MatchHistory({
   const [isLoading, setIsLoading] = useState(true);
   const [isSelecting, setIsSelecting] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState<number | null>(null);
+  const [isExporting, setIsExporting] = useState<number | null>(null);
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -124,6 +128,34 @@ export default function MatchHistory({
     }
   };
 
+  const handleExport = async (match: Match) => {
+    if (
+      match.id === undefined ||
+      isSelecting !== null ||
+      isDeleting !== null ||
+      isExporting !== null
+    ) {
+      return;
+    }
+
+    setError("");
+    setMessage("");
+    setIsExporting(match.id);
+
+    try {
+      await exportMatchAsJson(match.id);
+      setMessage("Match exported successfully.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not export this match."
+      );
+    } finally {
+      setIsExporting(null);
+    }
+  };
+
   return (
     <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-5 flex items-center gap-3">
@@ -160,6 +192,12 @@ export default function MatchHistory({
           className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700"
         >
           {t(error)}
+        </p>
+      )}
+
+      {message && (
+        <p className="mb-4 rounded-lg bg-blue-50 p-3 text-sm text-blue-700">
+          {t(message)}
         </p>
       )}
 
@@ -230,7 +268,8 @@ export default function MatchHistory({
                       disabled={
                         disabled ||
                         isSelecting !== null ||
-                        isDeleting !== null
+                        isDeleting !== null ||
+                        isExporting !== null
                       }
                       onClick={() => void handleSelect(match)}
                       className="min-h-11 rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
@@ -244,9 +283,27 @@ export default function MatchHistory({
                   <button
                     type="button"
                     disabled={
+                      match.id === undefined ||
+                      isSelecting !== null ||
+                      isDeleting !== null ||
+                      isExporting !== null
+                    }
+                    onClick={() => void handleExport(match)}
+                    className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Download size={16} />
+                    {isExporting === match.id
+                      ? t("Exporting...")
+                      : t("Share Match")}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={
                       disabled ||
                       isSelecting !== null ||
-                      isDeleting !== null
+                      isDeleting !== null ||
+                      isExporting !== null
                     }
                     onClick={() => void handleDelete(match)}
                     className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"

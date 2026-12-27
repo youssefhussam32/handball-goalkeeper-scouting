@@ -26,6 +26,45 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
 const shotTypes = ["9m", "7m", "6m", "Wing"] as const;
+const COMPARISON_SELECTION_KEY = "handball-scouting-match-comparison";
+
+type ComparisonSelection = {
+  matchAId: string;
+  matchBId: string;
+  keeperAId: string;
+  keeperBId: string;
+};
+
+const loadComparisonSelection = (): ComparisonSelection => {
+  try {
+    const saved = localStorage.getItem(COMPARISON_SELECTION_KEY);
+
+    if (!saved) {
+      return {
+        matchAId: "",
+        matchBId: "",
+        keeperAId: "",
+        keeperBId: "",
+      };
+    }
+
+    const parsed = JSON.parse(saved) as Partial<ComparisonSelection>;
+
+    return {
+      matchAId: typeof parsed.matchAId === "string" ? parsed.matchAId : "",
+      matchBId: typeof parsed.matchBId === "string" ? parsed.matchBId : "",
+      keeperAId: typeof parsed.keeperAId === "string" ? parsed.keeperAId : "",
+      keeperBId: typeof parsed.keeperBId === "string" ? parsed.keeperBId : "",
+    };
+  } catch {
+    return {
+      matchAId: "",
+      matchBId: "",
+      keeperAId: "",
+      keeperBId: "",
+    };
+  }
+};
 
 function calculateStatistics(events: ScoutingEvent[]) {
   const saves = events.filter(
@@ -83,6 +122,15 @@ function calculateStatistics(events: ScoutingEvent[]) {
   const fastbreakEvents = events.filter(
     (event) => event.shotType === "Fastbreak Pass"
   );
+  const goalkeeperShotEvents = events.filter(
+    (event) => event.shotType === "Goalkeeper Shot"
+  );
+  const goalkeeperGoals = goalkeeperShotEvents.filter(
+    (event) => event.action === "Goalkeeper Scores"
+  ).length;
+  const goalkeeperMisses = goalkeeperShotEvents.filter(
+    (event) => event.action === "Goalkeeper Misses"
+  ).length;
 
   return {
     saves,
@@ -103,27 +151,56 @@ function calculateStatistics(events: ScoutingEvent[]) {
         event.action === "Miss Pass" ||
         event.action === "Player Doesn't Score"
     ).length,
+    goalkeeperShotAttempts: goalkeeperShotEvents.length,
+    goalkeeperGoals,
+    goalkeeperMisses,
+    goalkeeperShotSuccessRate:
+      goalkeeperShotEvents.length > 0
+        ? (goalkeeperGoals / goalkeeperShotEvents.length) * 100
+        : 0,
   };
 }
 
 export default function MatchComparisonPage() {
   const { t } = useLanguage();
+  const [initialSelection] = useState(loadComparisonSelection);
   const [matches, setMatches] = useState<Match[]>([]);
 
-  const [matchAId, setMatchAId] = useState("");
-  const [matchBId, setMatchBId] = useState("");
+  const [matchAId, setMatchAId] = useState(initialSelection.matchAId);
+  const [matchBId, setMatchBId] = useState(initialSelection.matchBId);
 
   const [goalkeepersA, setGoalkeepersA] = useState<Goalkeeper[]>([]);
   const [goalkeepersB, setGoalkeepersB] = useState<Goalkeeper[]>([]);
 
-  const [keeperAId, setKeeperAId] = useState("");
-  const [keeperBId, setKeeperBId] = useState("");
+  const [keeperAId, setKeeperAId] = useState(initialSelection.keeperAId);
+  const [keeperBId, setKeeperBId] = useState(initialSelection.keeperBId);
 
   const [eventsA, setEventsA] = useState<ScoutingEvent[]>([]);
   const [eventsB, setEventsB] = useState<ScoutingEvent[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        COMPARISON_SELECTION_KEY,
+        JSON.stringify({ matchAId, matchBId, keeperAId, keeperBId })
+      );
+    } catch (err) {
+      console.error("Could not save match comparison selection:", err);
+    }
+  }, [keeperAId, keeperBId, matchAId, matchBId]);
+
+  const handleMatchAChange = (matchId: string) => {
+    setMatchAId(matchId);
+    setKeeperAId("");
+  };
+
+  const handleMatchBChange = (matchId: string) => {
+    setMatchBId(matchId);
+    setKeeperBId("");
+  };
 
   // Load all saved matches.
   useEffect(() => {
@@ -142,12 +219,23 @@ export default function MatchComparisonPage() {
 
         setMatches(savedMatches);
 
-        if (savedMatches.length > 0) {
-          setMatchAId(String(savedMatches[0].id));
+        const firstMatchId =
+          savedMatches[0]?.id === undefined
+            ? ""
+            : String(savedMatches[0].id);
+        const secondMatchId =
+          savedMatches[1]?.id === undefined
+            ? firstMatchId
+            : String(savedMatches[1].id);
 
-          setMatchBId(
-            String(savedMatches[1]?.id ?? savedMatches[0].id)
-          );
+        if (!savedMatches.some((match) => String(match.id) === matchAId)) {
+          setMatchAId(firstMatchId);
+          setKeeperAId("");
+        }
+
+        if (!savedMatches.some((match) => String(match.id) === matchBId)) {
+          setMatchBId(secondMatchId);
+          setKeeperBId("");
         }
       } catch {
         if (!cancelled) {
@@ -172,7 +260,6 @@ export default function MatchComparisonPage() {
     let cancelled = false;
 
     setGoalkeepersA([]);
-    setKeeperAId("");
     setEventsA([]);
 
     if (!matchAId) return;
@@ -188,8 +275,21 @@ export default function MatchComparisonPage() {
 
         setGoalkeepersA(savedGoalkeepers);
 
-        if (savedGoalkeepers.length > 0) {
-          setKeeperAId(String(savedGoalkeepers[0].id));
+        const savedSelection = loadComparisonSelection();
+        const preferredKeeperId =
+          savedSelection.matchAId === matchAId
+            ? savedSelection.keeperAId
+            : "";
+        const selectedKeeper = savedGoalkeepers.find(
+          (keeper) => String(keeper.id) === preferredKeeperId
+        );
+        const firstKeeper = savedGoalkeepers[0];
+        const keeperId = selectedKeeper?.id ?? firstKeeper?.id;
+
+        if (keeperId !== undefined) {
+          setKeeperAId(String(keeperId));
+        } else {
+          setKeeperAId("");
         }
       } catch {
         if (!cancelled) {
@@ -210,7 +310,6 @@ export default function MatchComparisonPage() {
     let cancelled = false;
 
     setGoalkeepersB([]);
-    setKeeperBId("");
     setEventsB([]);
 
     if (!matchBId) return;
@@ -226,8 +325,21 @@ export default function MatchComparisonPage() {
 
         setGoalkeepersB(savedGoalkeepers);
 
-        if (savedGoalkeepers.length > 0) {
-          setKeeperBId(String(savedGoalkeepers[0].id));
+        const savedSelection = loadComparisonSelection();
+        const preferredKeeperId =
+          savedSelection.matchBId === matchBId
+            ? savedSelection.keeperBId
+            : "";
+        const selectedKeeper = savedGoalkeepers.find(
+          (keeper) => String(keeper.id) === preferredKeeperId
+        );
+        const firstKeeper = savedGoalkeepers[0];
+        const keeperId = selectedKeeper?.id ?? firstKeeper?.id;
+
+        if (keeperId !== undefined) {
+          setKeeperBId(String(keeperId));
+        } else {
+          setKeeperBId("");
         }
       } catch {
         if (!cancelled) {
@@ -413,10 +525,10 @@ export default function MatchComparisonPage() {
     const eventRows = (events: ScoutingEvent[]) =>
       events
         .slice()
-        .sort((a, b) => a.half - b.half || a.time - b.time)
+        .sort((a, b) => a.period - b.period || a.time - b.time)
         .map((event, index) => [
           index + 1,
-          event.half === 1 ? "First Half" : "Second Half",
+          event.period,
           formatTime(event.time),
           event.shotType,
           event.action,
@@ -425,13 +537,9 @@ export default function MatchComparisonPage() {
 
     // PAGE 1: MATCH INFORMATION
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(20);
+    doc.setFontSize(16);
     doc.setTextColor(30, 64, 175);
-    doc.text("Handball Scouting ERP", 14, 18);
-
-    doc.setFontSize(14);
-    doc.setTextColor(30, 41, 59);
-    doc.text("Goalkeeper Match Comparison", 14, 28);
+    doc.text("Goalkeeper Match Comparison", 14, 18);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
@@ -439,14 +547,17 @@ export default function MatchComparisonPage() {
     doc.text(
       `Generated: ${new Date().toLocaleString("en-US")}`,
       14,
-      35
+      25
     );
 
-    writeHeading("Match Information");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(16);
+    doc.setTextColor(30, 41, 59);
+    doc.text("Match Information", 14, 35);
 
     autoTable(doc, {
-      startY: 30,
-      margin: { top: 30, left: 14, right: 14, bottom: 18 },
+      startY: 40,
+      margin: { top: 40, left: 14, right: 14, bottom: 18 },
       head: [["Information", "Match A", "Match B"]],
       body: [
         ["Match", selectedMatchA.matchName, selectedMatchB.matchName],
@@ -557,14 +668,47 @@ export default function MatchComparisonPage() {
       styles: tableStyles,
     });
 
-    // PAGE 5: MATCH A SCOUTING EVENTS
+    // PAGE 5: GOALKEEPER SHOT ANALYSIS
+    doc.addPage();
+    writeHeading("Goalkeeper Shot Analysis");
+
+    autoTable(doc, {
+      startY: 30,
+      head: [["Goalkeeper Shots", "Match A", "Match B"]],
+      body: [
+        [
+          "Attempts",
+          statisticsA.goalkeeperShotAttempts,
+          statisticsB.goalkeeperShotAttempts,
+        ],
+        ["Goals Scored", statisticsA.goalkeeperGoals, statisticsB.goalkeeperGoals],
+        [
+          "Shots Missed",
+          statisticsA.goalkeeperMisses,
+          statisticsB.goalkeeperMisses,
+        ],
+        [
+          "Success Rate",
+          `${statisticsA.goalkeeperShotSuccessRate.toFixed(1)}%`,
+          `${statisticsB.goalkeeperShotSuccessRate.toFixed(1)}%`,
+        ],
+      ],
+      theme: "grid",
+      headStyles: {
+        ...headStyles,
+        fillColor: [5, 150, 105],
+      },
+      styles: tableStyles,
+    });
+
+    // PAGE 6: MATCH A SCOUTING EVENTS
     doc.addPage();
     writeHeading("Match A - Scouting Events");
 
     autoTable(doc, {
       startY: 30,
       margin: { top: 30, left: 14, right: 14, bottom: 18 },
-      head: [["No.", "Half", "Time", "Shot Type", "Action", "Points"]],
+      head: [["No.", "Period", "Time", "Shot Type", "Action", "Points"]],
       body: eventRows(eventsA),
       theme: "grid",
       headStyles: {
@@ -580,14 +724,14 @@ export default function MatchComparisonPage() {
       rowPageBreak: "avoid",
     });
 
-    // PAGE 6: MATCH B SCOUTING EVENTS
+    // PAGE 7: MATCH B SCOUTING EVENTS
     doc.addPage();
     writeHeading("Match B - Scouting Events");
 
     autoTable(doc, {
       startY: 30,
       margin: { top: 30, left: 14, right: 14, bottom: 18 },
-      head: [["No.", "Half", "Time", "Shot Type", "Action", "Points"]],
+      head: [["No.", "Period", "Time", "Shot Type", "Action", "Points"]],
       body: eventRows(eventsB),
       theme: "grid",
       headStyles: {
@@ -603,7 +747,7 @@ export default function MatchComparisonPage() {
       rowPageBreak: "avoid",
     });
 
-    // FOOTER ON EVERY PAGE
+    // PAGE NUMBER ON EVERY PAGE
     const totalPages = doc.getNumberOfPages();
 
     for (let page = 1; page <= totalPages; page++) {
@@ -612,13 +756,6 @@ export default function MatchComparisonPage() {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(148, 163, 184);
-
-      doc.text(
-        "Generated by Handball Scouting ERP",
-        pageWidth / 2,
-        pageHeight - 8,
-        { align: "center" }
-      );
 
       doc.text(
         `Page ${page} of ${totalPages}`,
@@ -678,7 +815,7 @@ export default function MatchComparisonPage() {
                 side="A"
                 matches={matches}
                 matchId={matchAId}
-                setMatchId={setMatchAId}
+                setMatchId={handleMatchAChange}
                 goalkeeperId={keeperAId}
                 setGoalkeeperId={setKeeperAId}
                 goalkeepers={goalkeepersA}
@@ -690,7 +827,7 @@ export default function MatchComparisonPage() {
                 side="B"
                 matches={matches}
                 matchId={matchBId}
-                setMatchId={setMatchBId}
+                setMatchId={handleMatchBChange}
                 goalkeeperId={keeperBId}
                 setGoalkeeperId={setKeeperBId}
                 goalkeepers={goalkeepersB}

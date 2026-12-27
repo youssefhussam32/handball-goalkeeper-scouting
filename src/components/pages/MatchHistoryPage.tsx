@@ -1,10 +1,11 @@
-import { useState } from "react";
-import { History, Trash2 } from "lucide-react";
+import { useRef, useState, type ChangeEvent } from "react";
+import { History, Trash2, Upload } from "lucide-react";
 
 import PageHeader from "../ui/PageHeader";
 import MatchHistory from "../matches/MatchHistory";
 import { useScouting } from "../scouting/ScoutingContext";
 import { useLanguage } from "../../i18n/LanguageContext";
+import { importMatchFromFile } from "../../utils/matchTransfer";
 
 export default function MatchHistoryPage() {
   const { t } = useLanguage();
@@ -20,6 +21,8 @@ export default function MatchHistoryPage() {
   const [isDeletingAll, setIsDeletingAll] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [isImporting, setIsImporting] = useState(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
 
   const handleSelectMatch = async (
     match: NonNullable<typeof activeMatch>,
@@ -76,6 +79,35 @@ export default function MatchHistoryPage() {
     }
   };
 
+  const handleImportMatch = async (
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+
+    if (!file) return;
+
+    setIsImporting(true);
+    setMessage("");
+    setError("");
+
+    try {
+      const importedMatch = await importMatchFromFile(file);
+      setMessage(
+        `${t("Match imported successfully.")} ${importedMatch.matchName}`
+      );
+      setRefreshTrigger((current) => current + 1);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not import this match."
+      );
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   return (
     <>
       <PageHeader
@@ -103,18 +135,37 @@ export default function MatchHistoryPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void handleDeleteAllHistory()}
-              disabled={isRunning || isDeletingAll}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Trash2 size={17} />
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={importFileRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(event) => void handleImportMatch(event)}
+              />
+              <button
+                type="button"
+                onClick={() => importFileRef.current?.click()}
+                disabled={isImporting}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Upload size={17} />
+                {isImporting ? t("Importing...") : t("Import Match")}
+              </button>
 
-              {isDeletingAll
-                ? "Deleting..."
-                : "Delete All History"}
-            </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteAllHistory()}
+                disabled={isRunning || isDeletingAll}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 size={17} />
+
+                {isDeletingAll
+                  ? "Deleting..."
+                  : "Delete All History"}
+              </button>
+            </div>
           </div>
 
           {isRunning && (

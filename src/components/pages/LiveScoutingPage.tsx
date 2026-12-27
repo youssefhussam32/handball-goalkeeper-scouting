@@ -14,12 +14,12 @@ export default function LiveScoutingPage() {
     setSelectedGoalkeeper,
     events,
     elapsedTime,
-    currentHalf,
+    currentPeriod,
     isRunning,
     totalPoints,
     startMatch,
-    startSecondHalf,
-    returnToFirstHalf,
+    startNextPeriod,
+    returnToPreviousPeriod,
     pauseMatch,
     resetTimer,
     recordEvent,
@@ -27,6 +27,9 @@ export default function LiveScoutingPage() {
   } = useScouting();
 
   const canScout = Boolean(activeMatch?.id && selectedGoalkeeper?.id);
+  const periodCount = activeMatch?.periodCount ?? 2;
+  const periodDuration =
+    (activeMatch?.periodDurationMinutes ?? 30) * 60;
 
   return (
     <div className="space-y-6">
@@ -187,50 +190,51 @@ export default function LiveScoutingPage() {
         </div>
       </section>
 
-      {/* Half Selection */}
+      {/* Period Selection */}
       <section className="rounded-xl border bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm text-gray-500">{t("Current Half")}</p>
+            <p className="text-sm text-gray-500">{t("Current Period")}</p>
 
             <h2 className="text-xl font-bold text-gray-900">
-              {currentHalf === 1 ? t("First Half") : t("Second Half")}
+              {t("Period")} {currentPeriod} / {periodCount} (
+              {periodDuration / 60} {t("Minutes")})
             </h2>
 
-            {elapsedTime >= 10 && (
+            {elapsedTime >= periodDuration && (
               <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-green-200 bg-green-50 px-3 py-1.5">
                 <span className="h-2 w-2 rounded-full bg-green-500" />
                 <span className="text-xs font-bold uppercase tracking-wide text-green-700">
-                  {t("Half Completed")}
+                  {t("Period Completed")}
                 </span>
               </div>
             )}
 
-            {elapsedTime < 10 && (
+            {elapsedTime < periodDuration && (
               <p className="mt-1 text-sm text-blue-600">
-                {t("Half in progress")}
+                {t("Period in progress")}
               </p>
             )}
           </div>
 
-          {currentHalf === 1 && (
+          {currentPeriod < periodCount && (
             <button
               type="button"
-              onClick={startSecondHalf}
+              onClick={startNextPeriod}
               disabled={isRunning || !canScout}
               className="min-h-11 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {t("Start Second Half")}
+              {t("Start Next Period")}
             </button>
           )}
 
-          {currentHalf === 2 && (
+          {currentPeriod > 1 && (
             <button
               type="button"
-              onClick={returnToFirstHalf}
+              onClick={returnToPreviousPeriod}
               className="min-h-11 rounded-lg bg-red-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-700"
             >
-              {t("Back to First Half")}
+              {t("Back to Previous Period")}
             </button>
           )}
         </div>

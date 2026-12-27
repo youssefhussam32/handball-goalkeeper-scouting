@@ -25,6 +25,11 @@ export interface Match {
   awayTeam: string;
   venue: string;
   createdAt: number;
+  periodCount?: number;
+  periodDurationMinutes?: number;
+  shareId?: string;
+  lastActiveAt?: number;
+  selectedGoalkeeperId?: number;
 }
 
 export interface Goalkeeper {
@@ -33,6 +38,7 @@ export interface Goalkeeper {
   name: string;
   jerseyNumber: string;
   createdAt: number;
+  archivedAt?: number;
 }
 
 export interface ScoutingEvent {
@@ -40,7 +46,7 @@ export interface ScoutingEvent {
   matchId: number;
   goalkeeperId: number;
   time: number;
-  half: 1 | 2;
+  period: number;
   shotType: ShotType;
   action: ScoutingAction;
   points: number;

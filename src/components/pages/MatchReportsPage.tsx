@@ -13,6 +13,7 @@ import type {
 } from "../../types/scouting";
 
 import PageHeader from "../ui/PageHeader";
+import { useScouting } from "../scouting/ScoutingContext";
 import { useLanguage } from "../../i18n/LanguageContext";
 
 const shotTypes = ["9m", "7m", "6m", "Wing"] as const;
@@ -165,17 +166,26 @@ function safeFileName(value: string) {
 
 export default function MatchReportsPage() {
   const { t, direction } = useLanguage();
+  const {
+    activeMatch,
+    selectedGoalkeeper: activeSelectedGoalkeeper,
+  } = useScouting();
 
   const [matches, setMatches] = useState<Match[]>([]);
   const [goalkeepers, setGoalkeepers] = useState<Goalkeeper[]>([]);
   const [events, setEvents] = useState<ScoutingEvent[]>([]);
 
-  const [matchId, setMatchId] = useState("");
-  const [goalkeeperId, setGoalkeeperId] = useState("");
-
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [error, setError] = useState("");
+
+  const selectedMatch = useMemo(
+    () => activeMatch ?? matches[0],
+    [activeMatch, matches]
+  );
+
+  const matchId =
+    selectedMatch?.id === undefined ? "" : String(selectedMatch.id);
 
   useEffect(() => {
     let cancelled = false;
@@ -193,12 +203,6 @@ export default function MatchReportsPage() {
         if (cancelled) return;
 
         setMatches(savedMatches);
-
-        if (savedMatches.length > 0) {
-          setMatchId(String(savedMatches[0].id));
-        } else {
-          setMatchId("");
-        }
       } catch {
         if (!cancelled) {
           setError("Unable to load saved matches.");
@@ -221,7 +225,6 @@ export default function MatchReportsPage() {
     let cancelled = false;
 
     setGoalkeepers([]);
-    setGoalkeeperId("");
     setEvents([]);
 
     if (!matchId) return;
@@ -238,10 +241,6 @@ export default function MatchReportsPage() {
         if (cancelled) return;
 
         setGoalkeepers(savedGoalkeepers);
-
-        if (savedGoalkeepers.length > 0) {
-          setGoalkeeperId(String(savedGoalkeepers[0].id));
-        }
       } catch {
         if (!cancelled) {
           setError("Unable to load goalkeepers.");
@@ -255,6 +254,28 @@ export default function MatchReportsPage() {
       cancelled = true;
     };
   }, [matchId]);
+
+  const selectedGoalkeeper = useMemo(() => {
+    const activeGoalkeeper =
+      activeMatch?.id === selectedMatch?.id
+        ? goalkeepers.find(
+            (goalkeeper) =>
+              goalkeeper.id === activeSelectedGoalkeeper?.id
+          )
+        : undefined;
+
+    return activeGoalkeeper ?? goalkeepers[0];
+  }, [
+    activeMatch?.id,
+    activeSelectedGoalkeeper?.id,
+    goalkeepers,
+    selectedMatch?.id,
+  ]);
+
+  const goalkeeperId =
+    selectedGoalkeeper?.id === undefined
+      ? ""
+      : String(selectedGoalkeeper.id);
 
   useEffect(() => {
     let cancelled = false;
@@ -280,7 +301,7 @@ export default function MatchReportsPage() {
         if (cancelled) return;
 
         savedEvents.sort(
-          (a, b) => a.half - b.half || a.time - b.time
+          (a, b) => a.period - b.period || a.time - b.time
         );
 
         setEvents(savedEvents);
@@ -302,19 +323,6 @@ export default function MatchReportsPage() {
     };
   }, [matchId, goalkeeperId]);
 
-  const selectedMatch = useMemo(
-    () => matches.find((match) => String(match.id) === matchId),
-    [matches, matchId]
-  );
-
-  const selectedGoalkeeper = useMemo(
-    () =>
-      goalkeepers.find(
-        (goalkeeper) => String(goalkeeper.id) === goalkeeperId
-      ),
-    [goalkeepers, goalkeeperId]
-  );
-
   const statistics = useMemo(
     () => calculateStatistics(events),
     [events]
@@ -326,7 +334,7 @@ export default function MatchReportsPage() {
 
   const eventRows = events.map((event, index) => ({
     "No.": index + 1,
-    Half: event.half,
+    Period: event.period,
     Time: formatTime(event.time),
     "Shot Type": event.shotType,
     Action: event.action,
@@ -438,14 +446,6 @@ async function exportPDF() {
           "Overall Success Rate",
           `${statistics.overallSuccessRate.toFixed(1)}%`,
         ],
-        ["Goalkeeper Shots", String(statistics.goalkeeperShotEvents)],
-        ["Goalkeeper Goals Scored", String(statistics.goalkeeperGoals)],
-        ["Goalkeeper Shots Missed", String(statistics.goalkeeperMisses)],
-        [
-          "Goalkeeper Shot Success Rate",
-          `${statistics.goalkeeperShotSuccessRate.toFixed(1)}%`,
-        ],
-        ["Goalkeeper Shot Points", String(statistics.goalkeeperShotPoints)],
         ["Total Scouting Events", String(statistics.totalEvents)],
       ],
       theme: "striped",
@@ -511,7 +511,33 @@ async function exportPDF() {
     });
 
     // --------------------------------
-    // PAGE 5: DETAILED SCOUTING EVENTS
+    // PAGE 5: GOALKEEPER SHOT ANALYSIS
+    // --------------------------------
+
+    doc.addPage();
+
+    writeHeading("Goalkeeper Shot Analysis");
+
+    autoTable(doc, {
+      startY: 30,
+      head: [["Metric", "Value"]],
+      body: [
+        ["Goalkeeper Shots", String(statistics.goalkeeperShotEvents)],
+        ["Goals Scored", String(statistics.goalkeeperGoals)],
+        ["Shots Missed", String(statistics.goalkeeperMisses)],
+        [
+          "Success Rate",
+          `${statistics.goalkeeperShotSuccessRate.toFixed(1)}%`,
+        ],
+        ["Goalkeeper Shot Points", String(statistics.goalkeeperShotPoints)],
+      ],
+      theme: "striped",
+      headStyles,
+      styles: tableStyles,
+    });
+
+    // --------------------------------
+    // PAGE 6: DETAILED SCOUTING EVENTS
     // --------------------------------
 
     doc.addPage();
@@ -530,7 +556,7 @@ async function exportPDF() {
       ]],
       body: eventRows.map((row) => [
         String(row["No."]),
-        row.Half === 1 ? "First Half" : "Second Half",
+        String(row.Period),
         row.Time,
         row["Shot Type"],
         row.Action,
@@ -634,6 +660,33 @@ async function exportPDF() {
               <p className="mt-1 text-sm text-slate-500">
                 {t("Download the complete goalkeeper performance report as a PDF.")}
               </p>
+            </div>
+
+            <div className="mb-5 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-sm text-slate-500">
+                  {t("Active Match")}
+                </p>
+                <p className="mt-1 font-semibold text-slate-900">
+                  {selectedMatch?.matchName ?? t("No match selected")}
+                </p>
+                {selectedMatch && (
+                  <p className="mt-1 text-sm text-slate-600">
+                    {selectedMatch.homeTeam} vs {selectedMatch.awayTeam}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-sm text-slate-500">
+                  {t("Goalkeeper")}
+                </p>
+                <p className="mt-1 font-semibold text-slate-900">
+                  {selectedGoalkeeper
+                    ? `${selectedGoalkeeper.name} (#${selectedGoalkeeper.jerseyNumber})`
+                    : t("None selected")}
+                </p>
+              </div>
             </div>
 
             <button
@@ -890,7 +943,7 @@ async function exportPDF() {
                           <thead>
                             <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                               <th className="px-3 py-3">{t("No.")}</th>
-                              <th className="px-3 py-3">{t("Half")}</th>
+                              <th className="px-3 py-3">{t("Period")}</th>
                               <th className="px-3 py-3">{t("Time")}</th>
                               <th className="px-3 py-3">{t("Shot Type")}</th>
                               <th className="px-3 py-3">{t("Action")}</th>
@@ -908,7 +961,7 @@ async function exportPDF() {
                                   {row["No."]}
                                 </td>
                                 <td className="px-3 py-3">
-                                  {t(row.Half === 1 ? "First Half" : "Second Half")}
+                                  {row.Period}
                                 </td>
                                 <td className="px-3 py-3 font-mono">
                                   {row.Time}

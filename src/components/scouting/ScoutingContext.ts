@@ -28,13 +28,13 @@ export type ScoutingContextValue = {
     jerseyNumber: string
   ) => Promise<Goalkeeper>;
 
-  // Goalkeeper deletion
-  deleteGoalkeeper: (goalkeeperId: number) => Promise<void>;
+  // Goalkeeper archival
+  archiveGoalkeeper: (goalkeeperId: number) => Promise<void>;
 
   // Scouting data
   events: ScoutingEvent[];
   elapsedTime: number;
-  currentHalf: 1 | 2;
+  currentPeriod: number;
   isRunning: boolean;
   totalPoints: number;
   positiveEvents: number;
@@ -42,8 +42,8 @@ export type ScoutingContextValue = {
 
   // Timer controls
   startMatch: () => void;
-  startSecondHalf: () => void;
-  returnToFirstHalf: () => void;
+  startNextPeriod: () => void;
+  returnToPreviousPeriod: () => void;
   pauseMatch: () => void;
   resetTimer: () => void;
 

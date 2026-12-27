@@ -43,7 +43,7 @@ export default function EventsTable({
           <thead>
             <tr className="border-b bg-gray-50 text-gray-500">
               <th className="p-3">#</th>
-              <th className="p-3">{t("Half")}</th>
+              <th className="p-3">{t("Period")}</th>
               <th className="p-3">{t("Time")}</th>
               <th className="p-3">{t("Event")}</th>
               <th className="p-3">{t("Action")}</th>
@@ -63,9 +63,7 @@ export default function EventsTable({
 
                 <td className="p-3">
                   <span className="rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">
-                    {event.half === 1
-                      ? t("1st Half")
-                      : t("2nd Half")}
+                    {t("Period")} {event.period}
                   </span>
                 </td>
 

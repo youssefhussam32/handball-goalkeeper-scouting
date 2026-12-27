@@ -23,13 +23,23 @@ import {
   type ScoutingContextValue,
 } from "./ScoutingContext";
 
-const HALF_DURATION = 30 * 60;
+const DEFAULT_PERIOD_COUNT = 2;
+const DEFAULT_PERIOD_DURATION_MINUTES = 30;
+const TIMER_STORAGE_PREFIX = "handball-scouting-timer-";
+
+interface PersistedTimerState {
+  currentPeriod: number;
+  elapsedSeconds: number;
+  periodElapsedSeconds: number[];
+  isRunning: boolean;
+  startedAt: number | null;
+}
 
 export function ScoutingProvider({ children }: PropsWithChildren) {
   // Match and goalkeeper selection
   const [activeMatch, setActiveMatchState] = useState<Match | null>(null);
   const [goalkeepers, setGoalkeepers] = useState<Goalkeeper[]>([]);
-  const [selectedGoalkeeper, setSelectedGoalkeeper] =
+  const [selectedGoalkeeper, setSelectedGoalkeeperState] =
     useState<Goalkeeper | null>(null);
 
   // Scouting data
@@ -37,29 +47,60 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
 
   // Timer
   const [elapsedTime, setElapsedTime] = useState(0);
-  const [currentHalf, setCurrentHalf] = useState<1 | 2>(1);
+  const [currentPeriod, setCurrentPeriod] = useState(1);
   const [isRunning, setIsRunning] = useState(false);
+  const [timerReadyMatchId, setTimerReadyMatchId] = useState<number | null>(
+    null
+  );
 
   const startTimestamp = useRef<number | null>(null);
   const baseElapsedTime = useRef(0);
 
-  // Separate timer values for each half.
-  const halfElapsed = useRef<Record<1 | 2, number>>({
+  // Keep each period's timer when navigating between periods.
+  const periodElapsed = useRef<Record<number, number>>({
     1: 0,
-    2: 0,
   });
 
   const eventsRequestId = useRef(0);
 
-  // Load the most recently created match on startup.
+  const setSelectedGoalkeeper = (goalkeeper: Goalkeeper | null) => {
+    setSelectedGoalkeeperState(goalkeeper);
+
+    if (
+      activeMatch?.id === undefined ||
+      (goalkeeper !== null && goalkeeper.matchId !== activeMatch.id)
+    ) {
+      return;
+    }
+
+    const matchId = activeMatch.id;
+    const selectedGoalkeeperId = goalkeeper?.id;
+
+    void db.matches
+      .update(matchId, { selectedGoalkeeperId })
+      .then(() => {
+        setActiveMatchState((current) =>
+          current?.id === matchId
+            ? { ...current, selectedGoalkeeperId }
+            : current
+        );
+      })
+      .catch((error: unknown) => {
+        console.error("Could not save the selected goalkeeper:", error);
+      });
+  };
+
+  // Restore the most recently active match on startup.
   useEffect(() => {
     let isMounted = true;
 
     const loadMatches = async () => {
-      const latestMatch = await db.matches
-        .orderBy("createdAt")
-        .reverse()
-        .first();
+      const savedMatches = await db.matches.toArray();
+      const latestMatch = savedMatches.sort(
+        (a, b) =>
+          (b.lastActiveAt ?? b.createdAt) -
+          (a.lastActiveAt ?? a.createdAt)
+      )[0];
 
       if (isMounted && latestMatch) {
         setActiveMatchState(latestMatch);
@@ -79,7 +120,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
 
     eventsRequestId.current += 1;
 
-    setSelectedGoalkeeper(null);
+    setSelectedGoalkeeperState(null);
     setGoalkeepers([]);
     setEvents([]);
 
@@ -94,7 +135,15 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       if (!isMounted) return;
 
       setGoalkeepers(savedGoalkeepers);
-      setSelectedGoalkeeper(savedGoalkeepers[0] ?? null);
+      const restoredGoalkeeper =
+        savedGoalkeepers.find(
+          (goalkeeper) =>
+            goalkeeper.id === activeMatch.selectedGoalkeeperId
+        ) ??
+        savedGoalkeepers[0] ??
+        null;
+
+      setSelectedGoalkeeperState(restoredGoalkeeper);
     };
 
     void loadGoalkeepers();
@@ -104,21 +153,142 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     };
   }, [activeMatch?.id]);
 
-  // Reset both halves when changing matches.
+  // Restore the active match's timer after loading or refreshing the app.
   useEffect(() => {
+    const matchId = activeMatch?.id;
+    const periodCount = activeMatch?.periodCount ?? DEFAULT_PERIOD_COUNT;
+    const periodDuration =
+      (activeMatch?.periodDurationMinutes ??
+        DEFAULT_PERIOD_DURATION_MINUTES) * 60;
+
+    setTimerReadyMatchId(null);
     setIsRunning(false);
 
     startTimestamp.current = null;
     baseElapsedTime.current = 0;
 
-    halfElapsed.current = {
+    periodElapsed.current = {
       1: 0,
-      2: 0,
     };
 
     setElapsedTime(0);
-    setCurrentHalf(1);
-  }, [activeMatch?.id]);
+    setCurrentPeriod(1);
+
+    if (matchId === undefined) return;
+
+    try {
+      const saved = localStorage.getItem(
+        `${TIMER_STORAGE_PREFIX}${matchId}`
+      );
+
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<PersistedTimerState>;
+        const savedPeriods = parsed.periodElapsedSeconds;
+
+        if (
+          typeof parsed.currentPeriod !== "number" ||
+          !Number.isInteger(parsed.currentPeriod) ||
+          parsed.currentPeriod < 1 ||
+          parsed.currentPeriod > periodCount ||
+          typeof parsed.elapsedSeconds !== "number" ||
+          !Number.isFinite(parsed.elapsedSeconds) ||
+          parsed.elapsedSeconds < 0 ||
+          typeof parsed.isRunning !== "boolean" ||
+          !Array.isArray(savedPeriods) ||
+          savedPeriods.length !== periodCount ||
+          !savedPeriods.every(
+            (seconds) =>
+              typeof seconds === "number" &&
+              Number.isFinite(seconds) &&
+              seconds >= 0
+          ) ||
+          (parsed.isRunning &&
+            (typeof parsed.startedAt !== "number" ||
+              !Number.isFinite(parsed.startedAt) ||
+              parsed.startedAt > Date.now()))
+        ) {
+          throw new Error("Saved match timer data is invalid.");
+        }
+
+        const restoredPeriods: Record<number, number> = {};
+
+        for (let period = 1; period <= periodCount; period += 1) {
+          restoredPeriods[period] = Math.min(
+            savedPeriods[period - 1],
+            periodDuration
+          );
+        }
+
+        const restoredStartedAt = parsed.startedAt ?? Date.now();
+        const restoredTime = parsed.isRunning
+          ? parsed.elapsedSeconds +
+            (Date.now() - restoredStartedAt) / 1000
+          : parsed.elapsedSeconds;
+        const currentTime = Math.min(restoredTime, periodDuration);
+        const shouldResume =
+          parsed.isRunning && restoredTime < periodDuration;
+
+        restoredPeriods[parsed.currentPeriod] = currentTime;
+        periodElapsed.current = restoredPeriods;
+        baseElapsedTime.current = shouldResume
+          ? parsed.elapsedSeconds
+          : currentTime;
+        startTimestamp.current = shouldResume
+          ? restoredStartedAt
+          : null;
+
+        setCurrentPeriod(parsed.currentPeriod);
+        setElapsedTime(currentTime);
+        setIsRunning(shouldResume);
+      }
+    } catch (error) {
+      console.error("Could not restore the match timer:", error);
+    }
+
+    setTimerReadyMatchId(matchId);
+  }, [
+    activeMatch?.id,
+    activeMatch?.periodCount,
+    activeMatch?.periodDurationMinutes,
+  ]);
+
+  // Keep the current period and running timestamp available after refresh.
+  useEffect(() => {
+    if (
+      activeMatch?.id === undefined ||
+      timerReadyMatchId !== activeMatch.id
+    ) {
+      return;
+    }
+
+    const periodCount = activeMatch.periodCount ?? DEFAULT_PERIOD_COUNT;
+    const savedTimer: PersistedTimerState = {
+      currentPeriod,
+      elapsedSeconds: isRunning ? baseElapsedTime.current : elapsedTime,
+      periodElapsedSeconds: Array.from(
+        { length: periodCount },
+        (_, index) => periodElapsed.current[index + 1] ?? 0
+      ),
+      isRunning,
+      startedAt: isRunning ? startTimestamp.current : null,
+    };
+
+    try {
+      localStorage.setItem(
+        `${TIMER_STORAGE_PREFIX}${activeMatch.id}`,
+        JSON.stringify(savedTimer)
+      );
+    } catch (error) {
+      console.error("Could not save the match timer:", error);
+    }
+  }, [
+    activeMatch?.id,
+    activeMatch?.periodCount,
+    currentPeriod,
+    elapsedTime,
+    isRunning,
+    timerReadyMatchId,
+  ]);
 
   // Calculate the current elapsed time.
   const getCurrentTime = useCallback(() => {
@@ -156,31 +326,35 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     void loadEvents();
   }, [loadEvents]);
 
-  // Update timer and automatically stop at 30 minutes.
+  const periodDuration =
+    (activeMatch?.periodDurationMinutes ??
+      DEFAULT_PERIOD_DURATION_MINUTES) * 60;
+
+  // Update timer and automatically stop when the configured period ends.
   useEffect(() => {
     if (!isRunning) return;
 
     const interval = window.setInterval(() => {
       const currentTime = getCurrentTime();
 
-      if (currentTime >= HALF_DURATION) {
-        halfElapsed.current[currentHalf] = HALF_DURATION;
+      if (currentTime >= periodDuration) {
+        periodElapsed.current[currentPeriod] = periodDuration;
 
-        baseElapsedTime.current = HALF_DURATION;
+        baseElapsedTime.current = periodDuration;
         startTimestamp.current = null;
 
-        setElapsedTime(HALF_DURATION);
+        setElapsedTime(periodDuration);
         setIsRunning(false);
 
         return;
       }
 
-      halfElapsed.current[currentHalf] = currentTime;
+      periodElapsed.current[currentPeriod] = currentTime;
       setElapsedTime(currentTime);
-    }, 250);
+    }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [isRunning, getCurrentTime, currentHalf]);
+  }, [isRunning, getCurrentTime, currentPeriod, periodDuration]);
 
   // Safely select a different match.
   const selectMatch = async (match: Match) => {
@@ -200,7 +374,10 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       throw new Error("This match could not be found in the database.");
     }
 
-    setActiveMatchState(savedMatch);
+    const lastActiveAt = Date.now();
+
+    await db.matches.update(match.id, { lastActiveAt });
+    setActiveMatchState({ ...savedMatch, lastActiveAt });
   };
 
   // Keep direct match changes safe too.
@@ -209,13 +386,13 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setActiveMatchState(match);
   };
 
-  // Start or resume the current half.
+  // Start or resume the current period.
   const startMatch = () => {
     if (
       isRunning ||
       !activeMatch?.id ||
       !selectedGoalkeeper?.id ||
-      elapsedTime >= HALF_DURATION
+      elapsedTime >= periodDuration
     ) {
       return;
     }
@@ -226,63 +403,65 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setIsRunning(true);
   };
 
-  // Start the second half at ANY time.
-  const startSecondHalf = () => {
+  // Move to the next period while preserving the current period's time.
+  const startNextPeriod = () => {
     if (
       isRunning ||
-      currentHalf === 2 ||
+      currentPeriod >= (activeMatch?.periodCount ?? DEFAULT_PERIOD_COUNT) ||
       !activeMatch?.id ||
       !selectedGoalkeeper?.id
     ) {
       return;
     }
 
-    // Preserve first-half time.
-    halfElapsed.current[1] = Math.min(
+    periodElapsed.current[currentPeriod] = Math.min(
       elapsedTime,
-      HALF_DURATION
+      periodDuration
     );
 
-    // Restore second-half time.
-    const secondHalfTime = halfElapsed.current[2];
+    const nextPeriod = currentPeriod + 1;
+    const nextPeriodTime = periodElapsed.current[nextPeriod] ?? 0;
 
-    setCurrentHalf(2);
-    setElapsedTime(secondHalfTime);
+    setCurrentPeriod(nextPeriod);
+    setElapsedTime(nextPeriodTime);
 
-    baseElapsedTime.current = secondHalfTime;
+    baseElapsedTime.current = nextPeriodTime;
     startTimestamp.current = null;
 
-    // Switch to the second half paused.
     setIsRunning(false);
   };
 
-  // Return to the first half.
-  const returnToFirstHalf = () => {
+  // Return to the previous period while preserving both timer values.
+  const returnToPreviousPeriod = () => {
+    if (currentPeriod <= 1) return;
+
     const currentTime = Math.min(
       isRunning ? getCurrentTime() : elapsedTime,
-      HALF_DURATION
+      periodDuration
     );
 
-    halfElapsed.current[currentHalf] = currentTime;
+    periodElapsed.current[currentPeriod] = currentTime;
 
     startTimestamp.current = null;
-    baseElapsedTime.current = halfElapsed.current[1];
+    const previousPeriod = currentPeriod - 1;
+    const previousPeriodTime = periodElapsed.current[previousPeriod] ?? 0;
+    baseElapsedTime.current = previousPeriodTime;
 
     setIsRunning(false);
-    setCurrentHalf(1);
-    setElapsedTime(halfElapsed.current[1]);
+    setCurrentPeriod(previousPeriod);
+    setElapsedTime(previousPeriodTime);
   };
 
-  // Pause the current half.
+  // Pause the current period.
   const pauseMatch = () => {
     if (!isRunning) return;
 
     const currentTime = Math.min(
       getCurrentTime(),
-      HALF_DURATION
+      periodDuration
     );
 
-    halfElapsed.current[currentHalf] = currentTime;
+    periodElapsed.current[currentPeriod] = currentTime;
 
     baseElapsedTime.current = currentTime;
     startTimestamp.current = null;
@@ -291,11 +470,11 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setIsRunning(false);
   };
 
-  // Reset only the current half.
+  // Reset only the current period.
   const resetTimer = () => {
     if (isRunning) return;
 
-    halfElapsed.current[currentHalf] = 0;
+    periodElapsed.current[currentPeriod] = 0;
 
     baseElapsedTime.current = 0;
     startTimestamp.current = null;
@@ -311,9 +490,11 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       throw new Error("Pause the match timer before creating a new match.");
     }
 
+    const now = Date.now();
     const matchToSave = {
       ...match,
-      createdAt: Date.now(),
+      createdAt: now,
+      lastActiveAt: now,
     };
 
     const id = await db.matches.add(matchToSave);
@@ -353,8 +534,8 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     return savedGoalkeeper;
   };
 
-  // Delete a goalkeeper and all their scouting events.
-  const deleteGoalkeeper = async (goalkeeperId: number) => {
+  // Archive a goalkeeper while preserving their match history.
+  const archiveGoalkeeper = async (goalkeeperId: number) => {
     if (isRunning) {
       throw new Error("Pause the match timer before deleting a goalkeeper.");
     }
@@ -362,7 +543,6 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     await db.transaction(
       "rw",
       db.goalkeepers,
-      db.events,
       async () => {
         const goalkeeper = await db.goalkeepers.get(goalkeeperId);
 
@@ -370,12 +550,9 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
           throw new Error("This goalkeeper could not be found.");
         }
 
-        await db.events
-          .where("goalkeeperId")
-          .equals(goalkeeperId)
-          .delete();
-
-        await db.goalkeepers.delete(goalkeeperId);
+        await db.goalkeepers.update(goalkeeperId, {
+          archivedAt: Date.now(),
+        });
       }
     );
 
@@ -388,6 +565,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       ? await db.goalkeepers
           .where("matchId")
           .equals(activeMatch.id)
+          .and((goalkeeper) => goalkeeper.archivedAt === undefined)
           .toArray()
       : [];
 
@@ -432,7 +610,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
 
       setActiveMatchState(null);
       setGoalkeepers([]);
-      setSelectedGoalkeeper(null);
+      setSelectedGoalkeeperState(null);
       setEvents([]);
     }
   };
@@ -459,11 +637,11 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
 
     setActiveMatchState(null);
     setGoalkeepers([]);
-    setSelectedGoalkeeper(null);
+    setSelectedGoalkeeperState(null);
     setEvents([]);
   };
 
-  // Record events even when the timer is stopped or has reached 30 minutes.
+  // Record events even when the timer is stopped or the period has ended.
   const recordEvent = async (
     shotType: ShotType,
     action: ScoutingAction
@@ -474,14 +652,14 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
 
     const currentTime = Math.min(
       getCurrentTime(),
-      HALF_DURATION
+      periodDuration
     );
 
     const event: ScoutingEvent = {
       matchId: activeMatch.id,
       goalkeeperId: selectedGoalkeeper.id,
       time: Math.floor(currentTime),
-      half: currentHalf,
+      period: currentPeriod,
       shotType,
       action,
       points: calculatePoints(shotType, action),
@@ -528,19 +706,19 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     selectedGoalkeeper,
     setSelectedGoalkeeper,
     addGoalkeeper,
-    deleteGoalkeeper,
+    archiveGoalkeeper,
 
     events,
     elapsedTime,
-    currentHalf,
+    currentPeriod,
     isRunning,
     totalPoints,
     positiveEvents,
     negativeEvents,
 
     startMatch,
-    startSecondHalf,
-    returnToFirstHalf,
+    startNextPeriod,
+    returnToPreviousPeriod,
     pauseMatch,
     resetTimer,
 

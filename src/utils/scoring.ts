@@ -32,7 +32,7 @@ const SCORING_RULES: Record<
     "Player Scores": 1,
     "Player Doesn't Score": 0,
     "Miss Pass": -2,
-    "Goalkeeper Saves": 3,
+    "Goalkeeper Saves": 5,
     "Goalkeeper Assist": 1,
     "Opponent Scored": -1,
   },

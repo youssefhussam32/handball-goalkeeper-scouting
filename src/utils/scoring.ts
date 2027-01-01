@@ -25,7 +25,7 @@ const SCORING_RULES: Record<
 
   Wing: {
     Save: 2,
-    Goal: -2,
+    Goal: -3,
   },
 
   "Fastbreak Pass": {

@@ -47,6 +47,11 @@ export default function MatchComparisonPage() {
     chartData,
   } = useMatchComparison();
 
+  const canCompare =
+    hasBothGoalkeepers &&
+    selectedKeeperA !== undefined &&
+    selectedKeeperB !== undefined;
+
   const handleExportPDF = () => {
     if (
       !selectedMatchA ||
@@ -130,7 +135,7 @@ export default function MatchComparisonPage() {
             </div>
           </section>
 
-          {hasBothGoalkeepers ? (
+          {canCompare ? (
             <>
               <ComparisonExportSection
                 onExport={handleExportPDF}

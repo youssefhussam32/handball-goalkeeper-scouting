@@ -24,7 +24,7 @@ const resultFilters: ResultFilter[] = ["All", "Save", "Goal"];
 
 const isValidLocation = (
   location: { x: number; y: number } | undefined
-) => {
+): location is { x: number; y: number } => {
   return (
     location !== undefined &&
     Number.isFinite(location.x) &&

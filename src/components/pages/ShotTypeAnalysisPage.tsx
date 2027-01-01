@@ -17,10 +17,8 @@ import PageHeader from "../ui/PageHeader";
 import { useScouting } from "../scouting/ScoutingContext";
 import { useLanguage } from "../../i18n/LanguageContext";
 
-import type { ShotType } from "../../types/scouting";
-
 const shotTypes = ["9m", "7m", "6m", "Wing"] as const;
-
+// port type { ShotType } from "../../types/scouting";
 type ShotTypeFilter = "All" | (typeof shotTypes)[number];
 
 const COURT_COLUMNS = 5;

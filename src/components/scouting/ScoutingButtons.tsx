@@ -86,8 +86,6 @@ const sections: ScoutingSection[] = [
       { label: "PLAYER SCORES", action: "Player Scores" },
       { label: "NO SCORE", action: "Player Doesn't Score" },
       { label: "MISS PASS", action: "Miss Pass" },
-      { label: "GOALKEEPER ASSIST", action: "Goalkeeper Assist" },
-      { label: "OPPONENT SCORED", action: "Opponent Scored" },
     ],
   },
   {
@@ -105,6 +103,13 @@ const DEFENSIVE_SHOT_TYPES: ShotType[] = [
   "6m",
   "Wing",
 ];
+
+const usesDifficulty = (
+  shotType: ShotType,
+  action: ScoutingAction
+) =>
+  DEFENSIVE_SHOT_TYPES.includes(shotType) ||
+  (shotType === "Fastbreak Pass" && action === "Goalkeeper Saves");
 
 const SHOT_OUT_TYPE: ShotType = "Shot Out / Crossbar";
 
@@ -148,7 +153,7 @@ export default function ScoutingButtons({
     setSavingAction(actionKey);
     setFeedback("");
 
-    const eventDifficulty = DEFENSIVE_SHOT_TYPES.includes(shotType)
+    const eventDifficulty = usesDifficulty(shotType, item.action)
       ? selectedDifficulty ?? difficulty
       : undefined;
 
@@ -196,7 +201,7 @@ export default function ScoutingButtons({
 
     setFeedback("");
 
-    const selectedDifficulty = DEFENSIVE_SHOT_TYPES.includes(shotType)
+    const selectedDifficulty = usesDifficulty(shotType, item.action)
       ? difficulty
       : undefined;
 

@@ -8,6 +8,14 @@ const defensiveShotTypes = ["9m", "7m", "6m", "Wing"] as const;
 
 export type DefensiveShotType = (typeof defensiveShotTypes)[number];
 
+const isSave = (event: ScoutingEvent) =>
+  event.action === "Save" ||
+  event.action === "Goalkeeper Saves";
+
+const isFastbreakGoalkeeperSave = (event: ScoutingEvent) =>
+  event.shotType === "Fastbreak Pass" &&
+  event.action === "Goalkeeper Saves";
+
 export interface ShotStatistic {
   type: DefensiveShotType;
   attempts: number;
@@ -57,58 +65,68 @@ export function calculateStatistics(
   events: ScoutingEvent[],
   positiveEvents: number
 ): StatisticsData {
-  // Defensive statistics
+  // Normal defensive shot statistics.
   const defensiveEvents = events.filter((event) =>
     defensiveShotTypes.includes(
       event.shotType as DefensiveShotType
     )
   );
 
-  const saves = defensiveEvents.filter(
-    (event) => event.action === "Save"
-  ).length;
+  const saves = defensiveEvents.filter(isSave).length;
 
   const goals = defensiveEvents.filter(
     (event) => event.action === "Goal"
   ).length;
 
+  const defensiveAttempts = saves + goals;
+
   const savePercentage =
-    saves + goals > 0
-      ? ((saves / (saves + goals)) * 100).toFixed(1)
+    defensiveAttempts > 0
+      ? ((saves / defensiveAttempts) * 100).toFixed(1)
       : "0.0";
 
-  // Overall performance
+  // Overall performance.
   const overallSuccessRate =
     events.length > 0
       ? ((positiveEvents / events.length) * 100).toFixed(1)
       : "0.0";
 
-  // Defensive shot types
+  // Defensive shot types.
   const shotStatistics: ShotStatistic[] = defensiveShotTypes.map(
     (type) => {
       const typeEvents = defensiveEvents.filter(
         (event) => event.shotType === type
       );
 
+      const typeSaves = typeEvents.filter(isSave).length;
+
+      const typeGoals = typeEvents.filter(
+        (event) => event.action === "Goal"
+      ).length;
+
       return {
         type,
-        attempts: typeEvents.length,
+        attempts: typeSaves + typeGoals,
         points: typeEvents.reduce(
           (total, event) => total + event.points,
           0
         ),
-        saves: typeEvents.filter(
-          (event) => event.action === "Save"
-        ).length,
-        goals: typeEvents.filter(
-          (event) => event.action === "Goal"
-        ).length,
+        saves: typeSaves,
+        goals: typeGoals,
       };
     }
   );
 
-  // Difficulty statistics
-  // Old events without difficulty count as Medium.
+  // Difficulty statistics.
+  // Includes normal defensive shots AND Fastbreak Goalkeeper Saves.
+  // Older events without difficulty are treated as Medium.
+  const difficultyEvents = events.filter(
+    (event) =>
+      defensiveShotTypes.includes(
+        event.shotType as DefensiveShotType
+      ) || isFastbreakGoalkeeperSave(event)
+  );
+
   const difficulties: ShotDifficulty[] = [
     "Easy",
     "Medium",
@@ -117,15 +135,13 @@ export function calculateStatistics(
 
   const difficultyStatistics: DifficultyStatistic[] =
     difficulties.map((difficulty) => {
-      const difficultyEvents = defensiveEvents.filter(
+      const matchingEvents = difficultyEvents.filter(
         (event) => (event.difficulty ?? "Medium") === difficulty
       );
 
-      const difficultySaves = difficultyEvents.filter(
-        (event) => event.action === "Save"
-      ).length;
+      const difficultySaves = matchingEvents.filter(isSave).length;
 
-      const difficultyGoals = difficultyEvents.filter(
+      const difficultyGoals = matchingEvents.filter(
         (event) => event.action === "Goal"
       ).length;
 
@@ -136,7 +152,7 @@ export function calculateStatistics(
         attempts,
         saves: difficultySaves,
         goals: difficultyGoals,
-        points: difficultyEvents.reduce(
+        points: matchingEvents.reduce(
           (total, event) => total + event.points,
           0
         ),
@@ -150,7 +166,7 @@ export function calculateStatistics(
       };
     });
 
-  // Independent Shot Out / Crossbar statistics
+  // Independent Shot Out / Crossbar statistics.
   const shotOutEvents = events.filter(
     (event) => event.shotType === "Shot Out / Crossbar"
   );
@@ -162,7 +178,7 @@ export function calculateStatistics(
     0
   );
 
-  // Fastbreak Pass statistics
+  // Fastbreak Pass statistics.
   const fastbreakEvents = events.filter(
     (event) => event.shotType === "Fastbreak Pass"
   );
@@ -194,7 +210,7 @@ export function calculateStatistics(
         ).toFixed(1)
       : "0.0";
 
-  // Goalkeeper Shot statistics
+  // Goalkeeper Shot statistics.
   const goalkeeperShotEvents = events.filter(
     (event) => event.shotType === "Goalkeeper Shot"
   );

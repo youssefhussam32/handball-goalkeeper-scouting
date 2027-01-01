@@ -716,6 +716,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     }
   };
 
+
   // Record events using separate goalkeeper and attacking-player scores.
   const recordEvent = async (
     shotType: ShotType,
@@ -740,12 +741,19 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       periodDuration
     );
 
-    // Difficulty is retained for analysis only.
-    const savedDifficulty = DEFENSIVE_SHOT_TYPES.includes(shotType)
-      ? difficulty ?? "Medium"
-      : undefined;
+    // Normal defensive shots and Fastbreak Goalkeeper Saves
+    // are both included in difficulty analysis.
+    const isDefensiveShot = DEFENSIVE_SHOT_TYPES.includes(shotType);
 
-    // Calculate goalkeeper and attacking-player points separately.
+    const isFastbreakGoalkeeperSave =
+      shotType === "Fastbreak Pass" &&
+      action === "Goalkeeper Saves";
+
+    const savedDifficulty =
+      isDefensiveShot || isFastbreakGoalkeeperSave
+        ? difficulty ?? "Medium"
+        : undefined;
+
     const goalkeeperPoints = calculatePoints(shotType, action);
     const attackingPlayerPoints = calculatePlayerPoints(shotType, action);
 
@@ -786,6 +794,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     await db.events.add(event);
     await loadEvents();
   };
+
 
   // Undo the latest event for the selected goalkeeper.
   const undoLastEvent = async () => {

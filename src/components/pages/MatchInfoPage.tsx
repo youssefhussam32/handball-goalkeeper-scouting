@@ -4,9 +4,7 @@ import {
   Plus,
   Trash2,
   Save,
-  Search,
   Shield,
-  CheckCircle2,
   Pencil,
   X,
 } from "lucide-react";
@@ -24,10 +22,6 @@ interface GoalkeeperDraft {
   jerseyNumber: string;
 }
 
-interface ExistingGoalkeeper extends Goalkeeper {
-  duplicateIds: number[];
-}
-
 interface MatchInfoDraft {
   matchName: string;
   competition: string;
@@ -38,8 +32,6 @@ interface MatchInfoDraft {
   periodCount: number;
   periodDurationMinutes: number;
   goalkeeperDrafts: GoalkeeperDraft[];
-  selectedExistingIds: number[];
-  goalkeeperSearch: string;
 }
 
 const MATCH_INFO_DRAFT_KEY = "handball-scouting-match-info-draft";
@@ -64,8 +56,6 @@ const createDefaultDraft = (): MatchInfoDraft => ({
       jerseyNumber: "",
     },
   ],
-  selectedExistingIds: [],
-  goalkeeperSearch: "",
 });
 
 const loadMatchInfoDraft = (): MatchInfoDraft => {
@@ -143,16 +133,6 @@ const loadMatchInfoDraft = (): MatchInfoDraft => {
           ? parsed.goalkeeperDrafts
           : defaults.goalkeeperDrafts,
 
-      selectedExistingIds: Array.isArray(parsed.selectedExistingIds)
-        ? parsed.selectedExistingIds.filter(
-            (id): id is number => typeof id === "number"
-          )
-        : defaults.selectedExistingIds,
-
-      goalkeeperSearch:
-        typeof parsed.goalkeeperSearch === "string"
-          ? parsed.goalkeeperSearch
-          : defaults.goalkeeperSearch,
     };
   } catch {
     return defaults;
@@ -169,6 +149,7 @@ export default function MatchInfoPage() {
     goalkeepers,
     selectedGoalkeeper,
     archiveGoalkeeper,
+    updateGoalkeeper: updateActiveGoalkeeper,
     isRunning,
   } = useScouting();
 
@@ -190,18 +171,6 @@ export default function MatchInfoPage() {
     GoalkeeperDraft[]
   >(initialDraft.goalkeeperDrafts);
 
-  const [existingGoalkeepers, setExistingGoalkeepers] = useState<
-    ExistingGoalkeeper[]
-  >([]);
-
-  const [selectedExistingIds, setSelectedExistingIds] = useState<number[]>(
-    initialDraft.selectedExistingIds
-  );
-
-  const [goalkeeperSearch, setGoalkeeperSearch] = useState(
-    initialDraft.goalkeeperSearch
-  );
-
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [editingGoalkeeperId, setEditingGoalkeeperId] = useState<
@@ -210,7 +179,6 @@ export default function MatchInfoPage() {
   const [editedGoalkeeperName, setEditedGoalkeeperName] = useState("");
   const [editedJerseyNumber, setEditedJerseyNumber] = useState("");
   const [isUpdatingGoalkeeper, setIsUpdatingGoalkeeper] = useState(false);
-  const [refreshVersion, setRefreshVersion] = useState(0);
 
   const inputClass =
     "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
@@ -227,8 +195,6 @@ export default function MatchInfoPage() {
       periodCount,
       periodDurationMinutes,
       goalkeeperDrafts,
-      selectedExistingIds,
-      goalkeeperSearch,
     };
 
     try {
@@ -249,89 +215,7 @@ export default function MatchInfoPage() {
     periodCount,
     periodDurationMinutes,
     goalkeeperDrafts,
-    selectedExistingIds,
-    goalkeeperSearch,
   ]);
-
-  // Load all goalkeeper records and display each goalkeeper only once.
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadExistingGoalkeepers = async () => {
-      try {
-        const savedGoalkeepers = (await db.goalkeepers.toArray()).filter(
-          (goalkeeper) => goalkeeper.archivedAt === undefined
-        );
-
-        if (cancelled) return;
-
-        const uniqueGoalkeepers = new Map<string, ExistingGoalkeeper>();
-
-        for (const goalkeeper of savedGoalkeepers) {
-          if (goalkeeper.id === undefined) continue;
-
-          const normalizedName = goalkeeper.name.trim().toLowerCase();
-          const normalizedNumber = goalkeeper.jerseyNumber
-            .trim()
-            .toLowerCase();
-
-          const uniqueKey = `${normalizedName}::${normalizedNumber}`;
-
-          const existing = uniqueGoalkeepers.get(uniqueKey);
-
-          if (existing) {
-            existing.duplicateIds.push(goalkeeper.id);
-
-            // Keep the earliest record as the representative.
-            if (goalkeeper.createdAt < existing.createdAt) {
-              existing.id = goalkeeper.id;
-              existing.matchId = goalkeeper.matchId;
-              existing.name = goalkeeper.name;
-              existing.jerseyNumber = goalkeeper.jerseyNumber;
-              existing.createdAt = goalkeeper.createdAt;
-            }
-          } else {
-            uniqueGoalkeepers.set(uniqueKey, {
-              ...goalkeeper,
-              duplicateIds: [goalkeeper.id],
-            });
-          }
-        }
-
-        const availableGoalkeepers = Array.from(
-          uniqueGoalkeepers.values()
-        ).sort((a, b) => a.name.localeCompare(b.name));
-
-        if (!cancelled) {
-          setExistingGoalkeepers(availableGoalkeepers);
-        }
-      } catch {
-        if (!cancelled) {
-          toast.error(
-            t("Loading failed"),
-            t("Could not load existing goalkeepers.")
-          );
-        }
-      }
-    };
-
-    void loadExistingGoalkeepers();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshVersion, toast, t]);
-
-  const filteredGoalkeepers = existingGoalkeepers.filter(
-    (goalkeeper) => {
-      const search = goalkeeperSearch.trim().toLowerCase();
-
-      return (
-        goalkeeper.name.toLowerCase().includes(search) ||
-        goalkeeper.jerseyNumber.toLowerCase().includes(search)
-      );
-    }
-  );
 
   const addGoalkeeperRow = () => {
     setGoalkeeperDrafts((current) => [
@@ -366,15 +250,7 @@ export default function MatchInfoPage() {
     );
   };
 
-  const toggleExistingGoalkeeper = (id: number) => {
-    setSelectedExistingIds((current) =>
-      current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id]
-    );
-  };
-
-  const startEditingGoalkeeper = (goalkeeper: ExistingGoalkeeper) => {
+  const startEditingGoalkeeper = (goalkeeper: Goalkeeper) => {
     if (goalkeeper.id === undefined) return;
 
     setEditingGoalkeeperId(goalkeeper.id);
@@ -382,9 +258,7 @@ export default function MatchInfoPage() {
     setEditedJerseyNumber(goalkeeper.jerseyNumber);
   };
 
-  const saveEditedGoalkeeper = async (
-    goalkeeper: ExistingGoalkeeper
-  ) => {
+  const saveEditedGoalkeeper = async (goalkeeper: Goalkeeper) => {
     const name = editedGoalkeeperName.trim();
     const jerseyNumber = editedJerseyNumber.trim();
 
@@ -407,23 +281,13 @@ export default function MatchInfoPage() {
     setIsUpdatingGoalkeeper(true);
 
     try {
-      await db.transaction("rw", db.goalkeepers, async () => {
-        for (const goalkeeperId of goalkeeper.duplicateIds) {
-          const savedGoalkeeper = await db.goalkeepers.get(goalkeeperId);
+      if (goalkeeper.id === undefined) {
+        throw new Error("This goalkeeper is no longer available.");
+      }
 
-          if (!savedGoalkeeper || savedGoalkeeper.archivedAt !== undefined) {
-            throw new Error("This goalkeeper is no longer available.");
-          }
-
-          await db.goalkeepers.update(goalkeeperId, {
-            name,
-            jerseyNumber,
-          });
-        }
-      });
+      await updateActiveGoalkeeper(goalkeeper.id, name, jerseyNumber);
 
       setEditingGoalkeeperId(null);
-      setRefreshVersion((current) => current + 1);
       toast.success(
         t("Goalkeeper updated!"),
         t("The goalkeeper details were updated successfully.")
@@ -439,49 +303,6 @@ export default function MatchInfoPage() {
       );
     } finally {
       setIsUpdatingGoalkeeper(false);
-    }
-  };
-
-  // Archive every database record belonging to this goalkeeper identity.
-  const handleDeleteExistingGoalkeeper = async (
-    goalkeeper: ExistingGoalkeeper
-  ) => {
-    const confirmed = window.confirm(
-      `${t("Remove")} ${goalkeeper.name} (#${goalkeeper.jerseyNumber})?\n\n${t("This goalkeeper has")} ${goalkeeper.duplicateIds.length} ${t("record(s) across previous matches.")}\n\n${t("Their match records and scouting events will be kept in match history.")}`
-    );
-
-    if (!confirmed) return;
-
-    setIsDeleting(true);
-
-    try {
-      for (const goalkeeperId of goalkeeper.duplicateIds) {
-        await archiveGoalkeeper(goalkeeperId);
-      }
-
-      setSelectedExistingIds((current) =>
-        current.filter((id) => id !== goalkeeper.id)
-      );
-
-      setRefreshVersion((current) => current + 1);
-
-      toast.success(
-        t("Goalkeeper deleted!"),
-        `${goalkeeper.name} ${t("was removed from available goalkeepers.")}`
-      );
-    } catch (err) {
-      toast.error(
-        t("Delete failed"),
-        t(
-          err instanceof Error
-            ? err.message
-            : "Could not delete goalkeeper."
-        )
-      );
-
-      setRefreshVersion((current) => current + 1);
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -505,8 +326,6 @@ export default function MatchInfoPage() {
 
     try {
       await archiveGoalkeeper(goalkeeperId);
-
-      setRefreshVersion((current) => current + 1);
 
       toast.success(
         t("Goalkeeper deleted!"),
@@ -571,27 +390,10 @@ export default function MatchInfoPage() {
       return;
     }
 
-    if (
-      validGoalkeepers.length === 0 &&
-      selectedExistingIds.length === 0
-    ) {
+    if (validGoalkeepers.length === 0) {
       toast.warning(
         t("No goalkeeper selected"),
-        t("Select at least one existing goalkeeper or add a new one.")
-      );
-      return;
-    }
-
-    const selectedExisting = existingGoalkeepers.filter(
-      (goalkeeper) =>
-        goalkeeper.id !== undefined &&
-        selectedExistingIds.includes(goalkeeper.id)
-    );
-
-    if (selectedExisting.length !== selectedExistingIds.length) {
-      toast.error(
-        t("Goalkeeper unavailable"),
-        t("One or more selected goalkeepers are no longer available.")
+        t("Add at least one goalkeeper.")
       );
       return;
     }
@@ -616,21 +418,12 @@ export default function MatchInfoPage() {
             periodDurationMinutes,
           });
 
-          const goalkeeperRecords = [
-            ...selectedExisting.map((goalkeeper) => ({
-              matchId,
-              name: goalkeeper.name,
-              jerseyNumber: goalkeeper.jerseyNumber,
-              createdAt: Date.now(),
-            })),
-
-            ...validGoalkeepers.map((goalkeeper) => ({
+          const goalkeeperRecords = validGoalkeepers.map((goalkeeper) => ({
               matchId,
               name: goalkeeper.name.trim(),
               jerseyNumber: goalkeeper.jerseyNumber.trim(),
               createdAt: Date.now(),
-            })),
-          ];
+            }));
 
           await db.goalkeepers.bulkAdd(goalkeeperRecords);
 
@@ -652,8 +445,6 @@ export default function MatchInfoPage() {
       } catch (err) {
         console.error("Could not clear Match Info draft:", err);
       }
-
-      setRefreshVersion((current) => current + 1);
 
       toast.success(
         t("Match saved successfully!"),
@@ -677,8 +468,6 @@ export default function MatchInfoPage() {
         },
       ]);
 
-      setSelectedExistingIds([]);
-      setGoalkeeperSearch("");
     } catch (err) {
       toast.error(
         t("Save failed"),
@@ -980,224 +769,6 @@ export default function MatchInfoPage() {
           </button>
         </section>
 
-        {/* Existing Goalkeepers */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">
-                {t("Existing Goalkeepers")}
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                {t("Select previously registered goalkeepers for this match.")}
-              </p>
-            </div>
-
-            <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
-              {selectedExistingIds.length} {t("Selected")}
-            </span>
-          </div>
-
-          <div className="relative mb-4">
-            <Search
-              size={18}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-
-            <input
-              type="text"
-              value={goalkeeperSearch}
-              onChange={(e) => setGoalkeeperSearch(e.target.value)}
-              placeholder="Search goalkeeper name or jersey number..."
-              className={`${inputClass} pl-10`}
-            />
-          </div>
-
-          {existingGoalkeepers.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
-              <Shield
-                size={32}
-                className="mx-auto mb-3 text-slate-400"
-              />
-
-              <p className="font-semibold text-slate-700">
-                {t("No existing goalkeepers")}
-              </p>
-
-              <p className="mt-1 text-sm text-slate-500">
-                {t("Register your first goalkeeper above.")}
-              </p>
-            </div>
-          ) : filteredGoalkeepers.length === 0 ? (
-            <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
-              {t("No goalkeepers match your search.")}
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {filteredGoalkeepers.map((goalkeeper) => {
-                const id = goalkeeper.id!;
-                const isSelected = selectedExistingIds.includes(id);
-                const isEditing = editingGoalkeeperId === id;
-
-                return (
-                  <div
-                    key={`${goalkeeper.name}-${goalkeeper.jerseyNumber}`}
-                    className={`flex flex-wrap items-center gap-3 rounded-xl border p-4 transition ${
-                      isSelected
-                        ? "border-blue-400 bg-blue-50 shadow-sm"
-                        : "border-slate-200 bg-white hover:border-slate-300"
-                    }`}
-                  >
-                    {isEditing ? (
-                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-                        <input
-                          type="text"
-                          aria-label={t("Goalkeeper name")}
-                          value={editedGoalkeeperName}
-                          onChange={(event) =>
-                            setEditedGoalkeeperName(event.target.value)
-                          }
-                          className={`${inputClass} min-w-40 flex-1`}
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          aria-label={t("Jersey Number")}
-                          value={editedJerseyNumber}
-                          onChange={(event) => {
-                            const value = event.target.value;
-
-                            if (value === "" || /^\d+$/.test(value)) {
-                              setEditedJerseyNumber(value);
-                            }
-                          }}
-                          className={`${inputClass} w-32`}
-                        />
-                      </div>
-                    ) : (
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          disabled={
-                            isSaving ||
-                            isDeleting ||
-                            isRunning ||
-                            isUpdatingGoalkeeper
-                          }
-                          onChange={() => toggleExistingGoalkeeper(id)}
-                          className="h-5 w-5 shrink-0 accent-blue-600"
-                        />
-
-                        <div
-                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${
-                            isSelected
-                              ? "bg-blue-100 text-blue-700"
-                              : "bg-slate-100 text-slate-700"
-                          }`}
-                        >
-                          #{goalkeeper.jerseyNumber}
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold text-slate-900">
-                            {goalkeeper.name}
-                          </p>
-
-                          <p className="mt-1 text-xs text-slate-500">
-                            {t("Jersey Number")} #{goalkeeper.jerseyNumber}
-                          </p>
-                        </div>
-                      </label>
-                    )}
-
-                    <div className="flex items-center gap-2">
-                      {!isEditing && isSelected && (
-                        <span className="flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                          <CheckCircle2 size={13} />
-                          {t("Selected")}
-                        </span>
-                      )}
-
-                      {isEditing ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={isUpdatingGoalkeeper}
-                            onClick={() =>
-                              void saveEditedGoalkeeper(goalkeeper)
-                            }
-                            className="flex min-h-10 items-center gap-1.5 rounded-lg border border-blue-200 px-3 text-sm font-medium text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <Save size={15} />
-                            {t("Save changes")}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isUpdatingGoalkeeper}
-                            onClick={() => setEditingGoalkeeperId(null)}
-                            className="flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <X size={15} />
-                            {t("Cancel")}
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            disabled={
-                              isSaving ||
-                              isDeleting ||
-                              isRunning ||
-                              isUpdatingGoalkeeper
-                            }
-                            onClick={() =>
-                              startEditingGoalkeeper(goalkeeper)
-                            }
-                            className="flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <Pencil size={15} />
-                            {t("Edit")}
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={
-                              isSaving ||
-                              isDeleting ||
-                              isRunning ||
-                              isUpdatingGoalkeeper
-                            }
-                            onClick={() =>
-                              handleDeleteExistingGoalkeeper(goalkeeper)
-                            }
-                            className="flex min-h-10 items-center gap-1.5 rounded-lg border border-red-200 px-3 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <Trash2 size={15} />
-                            {t("Delete")}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
-            <p className="text-sm text-slate-500">
-              {t("Available")}: {filteredGoalkeepers.length}
-            </p>
-
-            <p className="text-sm font-semibold text-blue-700">
-              {t("Selected")}: {selectedExistingIds.length}
-            </p>
-          </div>
-        </section>
-
         {/* Registered Goalkeepers in Active Match */}
         {activeMatch && (
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -1217,41 +788,121 @@ export default function MatchInfoPage() {
               </p>
             ) : (
               <div className="space-y-2">
-                {goalkeepers.map((goalkeeper) => (
-                  <div
-                    key={goalkeeper.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"
-                  >
-                    <div>
-                      <p className="font-semibold text-slate-800">
-                        {goalkeeper.name}
+                {goalkeepers.map((goalkeeper) => {
+                  const isEditing = editingGoalkeeperId === goalkeeper.id;
 
-                        {selectedGoalkeeper?.id === goalkeeper.id && (
-                          <span className="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-700">
-                            {t("Selected")}
-                          </span>
-                        )}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-500">
-                        {t("Jersey Number")} #{goalkeeper.jerseyNumber}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={isRunning || isDeleting || isSaving}
-                      onClick={() =>
-                        goalkeeper.id !== undefined &&
-                        handleDeleteActiveGoalkeeper(goalkeeper.id)
-                      }
-                      className="flex min-h-10 items-center gap-2 rounded-lg border border-red-200 px-3 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  return (
+                    <div
+                      key={goalkeeper.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"
                     >
-                      <Trash2 size={16} />
-                      {t("Delete")}
-                    </button>
-                  </div>
-                ))}
+                      {isEditing ? (
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+                          <input
+                            type="text"
+                            aria-label={t("Goalkeeper name")}
+                            value={editedGoalkeeperName}
+                            onChange={(event) =>
+                              setEditedGoalkeeperName(event.target.value)
+                            }
+                            className={`${inputClass} min-w-40 flex-1`}
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            aria-label={t("Jersey Number")}
+                            value={editedJerseyNumber}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              if (value === "" || /^\d+$/.test(value)) {
+                                setEditedJerseyNumber(value);
+                              }
+                            }}
+                            className={`${inputClass} w-32`}
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <p className="font-semibold text-slate-800">
+                            {goalkeeper.name}
+                            {selectedGoalkeeper?.id === goalkeeper.id && (
+                              <span className="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-700">
+                                {t("Selected")}
+                              </span>
+                            )}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {t("Jersey Number")} #{goalkeeper.jerseyNumber}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        {isEditing ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isUpdatingGoalkeeper}
+                              onClick={() =>
+                                void saveEditedGoalkeeper(goalkeeper)
+                              }
+                              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-blue-200 px-3 text-sm font-medium text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Save size={15} />
+                              {t("Save changes")}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isUpdatingGoalkeeper}
+                              onClick={() => setEditingGoalkeeperId(null)}
+                              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <X size={15} />
+                              {t("Cancel")}
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={
+                                isRunning ||
+                                isDeleting ||
+                                isSaving ||
+                                isUpdatingGoalkeeper
+                              }
+                              onClick={() =>
+                                startEditingGoalkeeper(goalkeeper)
+                              }
+                              className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Pencil size={16} />
+                              {t("Edit")}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                isRunning ||
+                                isDeleting ||
+                                isSaving ||
+                                isUpdatingGoalkeeper
+                              }
+                              onClick={() =>
+                                goalkeeper.id !== undefined &&
+                                handleDeleteActiveGoalkeeper(goalkeeper.id)
+                              }
+                              className="flex min-h-10 items-center gap-2 rounded-lg border border-red-200 px-3 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Trash2 size={16} />
+                              {t("Delete")}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>

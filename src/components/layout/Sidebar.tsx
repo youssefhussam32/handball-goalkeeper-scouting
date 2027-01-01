@@ -1,4 +1,5 @@
 import {
+  Award,
   BarChart3,
   ChartColumn,
   ClipboardList,
@@ -34,6 +35,11 @@ const navigationItems: {
     icon: GitCompareArrows,
   },
   {
+    to: "/goalkeeper-rankings",
+    label: "Goalkeeper Rankings",
+    icon: Award,
+  },
+  {
     to: "/match-reports",
     label: "Match Reports",
     icon: FileSpreadsheet,
@@ -50,26 +56,22 @@ export default function Sidebar() {
         direction === "rtl" ? "md:border-l" : "md:border-r"
       }`}
     >
-     
-{/* Logo */}
-<div className="flex shrink-0 items-center gap-3 px-5 py-4 md:px-6 md:py-7">
+      {/* Logo */}
+      <div className="flex shrink-0 items-center gap-3 px-5 py-4 md:px-6 md:py-7">
+        <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+          <img
+            src="/logo.png"
+            alt="Handball Scouting Logo"
+            className="h-full w-full object-contain"
+          />
+        </div>
 
-  <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl">
-    <img
-      src="/logo.png"
-      alt="Handball Scouting Logo"
-      className="h-full w-full object-contain"
-    />
-  </div>
-
-  <div className="min-w-0">
-    <p className="bg-gradient-to-r from-[#174a91] to-[#c51e40] bg-clip-text text-sm font-black uppercase tracking-wider text-transparent">
-      {t("Handball scouting")}
-    </p>
-  </div>
-
-</div>
-
+        <div className="min-w-0">
+          <p className="bg-gradient-to-r from-[#174a91] to-[#c51e40] bg-clip-text text-sm font-black uppercase tracking-wider text-transparent">
+            {t("Handball scouting")}
+          </p>
+        </div>
+      </div>
 
       {/* Navigation */}
       <nav

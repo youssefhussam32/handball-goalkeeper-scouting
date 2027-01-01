@@ -5,16 +5,25 @@ export type ShotType =
   | "6m"
   | "Wing"
   | "Fastbreak Pass"
-  | "Goalkeeper Shot";
+  | "Goalkeeper Shot"
+  | "Shot Out / Crossbar";
 
 export type ScoutingAction =
   | "Save"
   | "Goal"
+  | "Out / Crossbar"
   | "Player Scores"
   | "Player Doesn't Score"
   | "Miss Pass"
   | "Goalkeeper Scores"
   | "Goalkeeper Misses";
+
+export type ShotDifficulty = "Easy" | "Medium" | "Hard";
+
+export interface ShotLocation {
+  x: number;
+  y: number;
+}
 
 export interface Match {
   id?: number;
@@ -51,4 +60,7 @@ export interface ScoutingEvent {
   action: ScoutingAction;
   points: number;
   createdAt: number;
+  difficulty?: ShotDifficulty;
+  shotOrigin?: ShotLocation;
+  goalTarget?: ShotLocation;
 }

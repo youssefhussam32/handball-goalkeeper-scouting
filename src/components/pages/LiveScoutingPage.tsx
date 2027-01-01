@@ -1,3 +1,4 @@
+
 import EventsTable from "../scouting/EventsTable";
 import MatchTimer from "../scouting/MatchTimer";
 import ScoutingButtons from "../scouting/ScoutingButtons";
@@ -142,8 +143,8 @@ export default function LiveScoutingPage() {
         {selectedGoalkeeper && (
           <p className="mt-3 text-sm text-blue-700">
             {t("Currently scouting:")}{" "}
-            <strong>{selectedGoalkeeper.name}</strong>
-            {" "} (#{selectedGoalkeeper.jerseyNumber})
+            <strong>{selectedGoalkeeper.name}</strong>{" "}
+            (#{selectedGoalkeeper.jerseyNumber})
           </p>
         )}
       </section>
@@ -173,15 +174,16 @@ export default function LiveScoutingPage() {
           </p>
 
           <h2
-            className={`mt-2 text-5xl font-bold tabular-nums ${totalPoints > 0
+            className={`mt-2 text-5xl font-bold tabular-nums ${
+              totalPoints > 0
                 ? "text-green-600"
                 : totalPoints < 0
                   ? "text-red-600"
                   : "text-gray-900"
-              }`}
+            }`}
           >
             {totalPoints > 0 ? "+" : ""}
-            {totalPoints}
+            {Number(totalPoints.toFixed(1))}
           </h2>
 
           <p className="mt-2 text-sm text-gray-500">
@@ -239,20 +241,9 @@ export default function LiveScoutingPage() {
           )}
         </div>
       </section>
+
       {/* Scouting Buttons */}
       <section>
-        <div className="mb-3">
-          <h2 className="text-xl font-bold text-gray-900">
-            {t("Record Event")}
-          </h2>
-
-          <p className="text-sm text-gray-500">
-            {t(
-              "Select the action. Points and time are recorded automatically."
-            )}
-          </p>
-        </div>
-
         {canScout ? (
           <ScoutingButtons onRecord={recordEvent} />
         ) : (

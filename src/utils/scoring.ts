@@ -1,13 +1,16 @@
 
-import type { ShotType, ScoutingAction } from "../types/scouting";
+import type {
+  ShotType,
+  ScoutingAction,
+} from "../types/scouting";
 
 const SCORING_RULES: Record<
   ShotType,
   Partial<Record<ScoutingAction, number>>
 > = {
   "9m": {
-    Save: 3,
-    Goal: -2,
+    Save: 1,
+    Goal: -4,
   },
 
   "7m": {
@@ -16,24 +19,28 @@ const SCORING_RULES: Record<
   },
 
   "6m": {
-    Save: 4,
-    Goal: -2,
+    Save: 3,
+    Goal: -3,
   },
 
   Wing: {
     Save: 2,
-    Goal: -1,
+    Goal: -2,
   },
 
-  "Fastbreak Pass": {
-    "Player Scores": 5,
-    "Player Doesn't Score": 0,
-    "Miss Pass": -2,
-  },
+"Fastbreak Pass": {
+  "Player Scores": 3,
+  "Player Doesn't Score": 0,
+  "Miss Pass": -2,
+},
 
   "Goalkeeper Shot": {
     "Goalkeeper Scores": 7,
     "Goalkeeper Misses": -2,
+  },
+
+  "Shot Out / Crossbar": {
+    "Out / Crossbar": 0.5,
   },
 };
 

@@ -1,3 +1,4 @@
+
 import { createContext, useContext } from "react";
 
 import type {
@@ -6,6 +7,8 @@ import type {
   ScoutingAction,
   ScoutingEvent,
   ShotType,
+  ShotLocation,
+  ShotDifficulty,
 } from "../../types/scouting";
 
 export type ScoutingContextValue = {
@@ -13,9 +16,9 @@ export type ScoutingContextValue = {
   activeMatch: Match | null;
   setActiveMatch: (match: Match | null) => void;
   selectMatch: (match: Match) => Promise<void>;
-  createMatch: (match: Omit<Match, "id" | "createdAt">) => Promise<Match>;
-
-  // Match deletion
+  createMatch: (
+    match: Omit<Match, "id" | "createdAt">
+  ) => Promise<Match>;
   deleteMatch: (matchId: number) => Promise<void>;
   deleteAllMatches: () => Promise<void>;
 
@@ -27,12 +30,17 @@ export type ScoutingContextValue = {
     name: string,
     jerseyNumber: string
   ) => Promise<Goalkeeper>;
-
-  // Goalkeeper archival
+  updateGoalkeeper: (
+    goalkeeperId: number,
+    name: string,
+    jerseyNumber: string
+  ) => Promise<void>;
   archiveGoalkeeper: (goalkeeperId: number) => Promise<void>;
 
   // Scouting data
   events: ScoutingEvent[];
+
+  // Timer and statistics
   elapsedTime: number;
   currentPeriod: number;
   isRunning: boolean;
@@ -47,10 +55,15 @@ export type ScoutingContextValue = {
   pauseMatch: () => void;
   resetTimer: () => void;
 
-  // Event controls
+  // Event recording
   recordEvent: (
     shotType: ShotType,
-    action: ScoutingAction
+    action: ScoutingAction,
+    locations?: {
+      shotOrigin?: ShotLocation;
+      goalTarget?: ShotLocation;
+    },
+    difficulty?: ShotDifficulty
   ) => Promise<void>;
 
   undoLastEvent: () => Promise<void>;
@@ -62,8 +75,10 @@ export const ScoutingContext =
 export function useScouting() {
   const context = useContext(ScoutingContext);
 
-  if (context === null) {
-    throw new Error("useScouting must be used within a ScoutingProvider");
+  if (!context) {
+    throw new Error(
+      "useScouting must be used inside ScoutingProvider."
+    );
   }
 
   return context;

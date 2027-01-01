@@ -1,3 +1,4 @@
+
 import {
   useCallback,
   useEffect,
@@ -14,6 +15,8 @@ import type {
   ScoutingAction,
   ScoutingEvent,
   ShotType,
+  ShotLocation,
+  ShotDifficulty,
 } from "../../types/scouting";
 
 import { calculatePoints } from "../../utils/scoring";
@@ -34,6 +37,13 @@ interface PersistedTimerState {
   isRunning: boolean;
   startedAt: number | null;
 }
+
+const DEFENSIVE_SHOT_TYPES: ShotType[] = [
+  "9m",
+  "7m",
+  "6m",
+  "Wing",
+];
 
 export function ScoutingProvider({ children }: PropsWithChildren) {
   // Match and goalkeeper selection
@@ -56,7 +66,6 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
   const startTimestamp = useRef<number | null>(null);
   const baseElapsedTime = useRef(0);
 
-  // Keep each period's timer when navigating between periods.
   const periodElapsed = useRef<Record<number, number>>({
     1: 0,
   });
@@ -96,6 +105,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
 
     const loadMatches = async () => {
       const savedMatches = await db.matches.toArray();
+
       const latestMatch = savedMatches.sort(
         (a, b) =>
           (b.lastActiveAt ?? b.createdAt) -
@@ -134,13 +144,18 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
 
       if (!isMounted) return;
 
-      setGoalkeepers(savedGoalkeepers);
+      const activeGoalkeepers = savedGoalkeepers.filter(
+        (goalkeeper) => goalkeeper.archivedAt === undefined
+      );
+
+      setGoalkeepers(activeGoalkeepers);
+
       const restoredGoalkeeper =
-        savedGoalkeepers.find(
+        activeGoalkeepers.find(
           (goalkeeper) =>
             goalkeeper.id === activeMatch.selectedGoalkeeperId
         ) ??
-        savedGoalkeepers[0] ??
+        activeGoalkeepers[0] ??
         null;
 
       setSelectedGoalkeeperState(restoredGoalkeeper);
@@ -153,10 +168,11 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     };
   }, [activeMatch?.id]);
 
-  // Restore the active match's timer after loading or refreshing the app.
+  // Restore the active match's timer after loading or refreshing.
   useEffect(() => {
     const matchId = activeMatch?.id;
     const periodCount = activeMatch?.periodCount ?? DEFAULT_PERIOD_COUNT;
+
     const periodDuration =
       (activeMatch?.periodDurationMinutes ??
         DEFAULT_PERIOD_DURATION_MINUTES) * 60;
@@ -220,19 +236,25 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
         }
 
         const restoredStartedAt = parsed.startedAt ?? Date.now();
+
         const restoredTime = parsed.isRunning
           ? parsed.elapsedSeconds +
             (Date.now() - restoredStartedAt) / 1000
           : parsed.elapsedSeconds;
+
         const currentTime = Math.min(restoredTime, periodDuration);
+
         const shouldResume =
           parsed.isRunning && restoredTime < periodDuration;
 
         restoredPeriods[parsed.currentPeriod] = currentTime;
+
         periodElapsed.current = restoredPeriods;
+
         baseElapsedTime.current = shouldResume
           ? parsed.elapsedSeconds
           : currentTime;
+
         startTimestamp.current = shouldResume
           ? restoredStartedAt
           : null;
@@ -252,7 +274,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     activeMatch?.periodDurationMinutes,
   ]);
 
-  // Keep the current period and running timestamp available after refresh.
+  // Keep timer state available after refresh.
   useEffect(() => {
     if (
       activeMatch?.id === undefined ||
@@ -262,6 +284,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     }
 
     const periodCount = activeMatch.periodCount ?? DEFAULT_PERIOD_COUNT;
+
     const savedTimer: PersistedTimerState = {
       currentPeriod,
       elapsedSeconds: isRunning ? baseElapsedTime.current : elapsedTime,
@@ -330,7 +353,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     (activeMatch?.periodDurationMinutes ??
       DEFAULT_PERIOD_DURATION_MINUTES) * 60;
 
-  // Update timer and automatically stop when the configured period ends.
+  // Update timer and automatically stop when the period ends.
   useEffect(() => {
     if (!isRunning) return;
 
@@ -377,12 +400,13 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     const lastActiveAt = Date.now();
 
     await db.matches.update(match.id, { lastActiveAt });
+
     setActiveMatchState({ ...savedMatch, lastActiveAt });
   };
 
-  // Keep direct match changes safe too.
   const setActiveMatch = (match: Match | null) => {
     if (isRunning) return;
+
     setActiveMatchState(match);
   };
 
@@ -403,7 +427,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setIsRunning(true);
   };
 
-  // Move to the next period while preserving the current period's time.
+  // Move to the next period.
   const startNextPeriod = () => {
     if (
       isRunning ||
@@ -431,7 +455,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setIsRunning(false);
   };
 
-  // Return to the previous period while preserving both timer values.
+  // Return to the previous period.
   const returnToPreviousPeriod = () => {
     if (currentPeriod <= 1) return;
 
@@ -443,8 +467,10 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     periodElapsed.current[currentPeriod] = currentTime;
 
     startTimestamp.current = null;
+
     const previousPeriod = currentPeriod - 1;
     const previousPeriodTime = periodElapsed.current[previousPeriod] ?? 0;
+
     baseElapsedTime.current = previousPeriodTime;
 
     setIsRunning(false);
@@ -491,6 +517,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     }
 
     const now = Date.now();
+
     const matchToSave = {
       ...match,
       createdAt: now,
@@ -498,7 +525,11 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     };
 
     const id = await db.matches.add(matchToSave);
-    const savedMatch: Match = { ...matchToSave, id };
+
+    const savedMatch: Match = {
+      ...matchToSave,
+      id,
+    };
 
     setActiveMatchState(savedMatch);
 
@@ -534,7 +565,29 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     return savedGoalkeeper;
   };
 
-  // Archive a goalkeeper while preserving their match history.
+  const updateGoalkeeper = async (
+    goalkeeperId: number,
+    name: string,
+    jerseyNumber: string
+  ) => {
+    await db.goalkeepers.update(goalkeeperId, {
+      name,
+      jerseyNumber,
+    });
+
+    const updateGoalkeeperRecord = (goalkeeper: Goalkeeper) =>
+      goalkeeper.id === goalkeeperId
+        ? { ...goalkeeper, name, jerseyNumber }
+        : goalkeeper;
+
+    setGoalkeepers((current) => current.map(updateGoalkeeperRecord));
+
+    setSelectedGoalkeeperState((current) =>
+      current ? updateGoalkeeperRecord(current) : null
+    );
+  };
+
+  // Archive a goalkeeper while preserving match history.
   const archiveGoalkeeper = async (goalkeeperId: number) => {
     if (isRunning) {
       throw new Error("Pause the match timer before deleting a goalkeeper.");
@@ -641,20 +694,55 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     setEvents([]);
   };
 
-  // Record events even when the timer is stopped or the period has ended.
+  // Validate optional shot-location coordinates.
+  const validateLocation = (
+    location: ShotLocation | undefined,
+    fieldName: string
+  ) => {
+    if (location === undefined) return;
+
+    if (
+      !Number.isFinite(location.x) ||
+      !Number.isFinite(location.y) ||
+      location.x < 0 ||
+      location.x > 1 ||
+      location.y < 0 ||
+      location.y > 1
+    ) {
+      throw new Error(`${fieldName} coordinates are invalid.`);
+    }
+  };
+
+  // Record events using the Kaboria scoring system.
   const recordEvent = async (
     shotType: ShotType,
-    action: ScoutingAction
+    action: ScoutingAction,
+    locations?: {
+      shotOrigin?: ShotLocation;
+      goalTarget?: ShotLocation;
+    },
+    difficulty?: ShotDifficulty
   ) => {
     if (!activeMatch?.id || !selectedGoalkeeper?.id) {
-      throw new Error("Select a match and goalkeeper before recording events.");
+      throw new Error(
+        "Select a match and goalkeeper before recording events."
+      );
     }
+
+    validateLocation(locations?.shotOrigin, "Shot origin");
+    validateLocation(locations?.goalTarget, "Goal target");
 
     const currentTime = Math.min(
       getCurrentTime(),
       periodDuration
     );
 
+    // Difficulty is retained for analysis only.
+    const savedDifficulty = DEFENSIVE_SHOT_TYPES.includes(shotType)
+      ? difficulty ?? "Medium"
+      : undefined;
+
+    // Points are calculated using fixed Kaboria scoring rules.
     const event: ScoutingEvent = {
       matchId: activeMatch.id,
       goalkeeperId: selectedGoalkeeper.id,
@@ -664,6 +752,28 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       action,
       points: calculatePoints(shotType, action),
       createdAt: Date.now(),
+
+      ...(savedDifficulty
+        ? { difficulty: savedDifficulty }
+        : {}),
+
+      ...(locations?.shotOrigin
+        ? {
+            shotOrigin: {
+              x: locations.shotOrigin.x,
+              y: locations.shotOrigin.y,
+            },
+          }
+        : {}),
+
+      ...(locations?.goalTarget
+        ? {
+            goalTarget: {
+              x: locations.goalTarget.x,
+              y: locations.goalTarget.y,
+            },
+          }
+        : {}),
     };
 
     await db.events.add(event);
@@ -706,6 +816,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     selectedGoalkeeper,
     setSelectedGoalkeeper,
     addGoalkeeper,
+    updateGoalkeeper,
     archiveGoalkeeper,
 
     events,

@@ -1,3 +1,4 @@
+
 import { useLanguage } from "../../i18n/LanguageContext";
 
 type ShotTypeStat = {
@@ -6,11 +7,16 @@ type ShotTypeStat = {
   goals: number;
   attempts: number;
   savePercentage: number;
+  points?: number;
 };
 
 type ShotTypeDetailsProps = {
   shotStatisticsA: ShotTypeStat[];
   shotStatisticsB: ShotTypeStat[];
+  shotOutCountA: number;
+  shotOutCountB: number;
+  shotOutPointsA: number;
+  shotOutPointsB: number;
 };
 
 const shotTypes = ["9m", "7m", "6m", "Wing"];
@@ -18,6 +24,10 @@ const shotTypes = ["9m", "7m", "6m", "Wing"];
 export default function ShotTypeDetails({
   shotStatisticsA,
   shotStatisticsB,
+  shotOutCountA,
+  shotOutCountB,
+  shotOutPointsA,
+  shotOutPointsB,
 }: ShotTypeDetailsProps) {
   const { t } = useLanguage();
 
@@ -33,7 +43,7 @@ export default function ShotTypeDetails({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[650px] text-sm">
+        <table className="w-full min-w-[1050px] text-sm">
           <thead>
             <tr className="border-b border-slate-100 bg-slate-50">
               <th
@@ -44,14 +54,14 @@ export default function ShotTypeDetails({
               </th>
 
               <th
-                colSpan={3}
+                colSpan={5}
                 className="px-3 py-3 text-center font-semibold text-blue-600"
               >
                 {t("Match A")}
               </th>
 
               <th
-                colSpan={3}
+                colSpan={5}
                 className="px-3 py-3 text-center font-semibold text-violet-600"
               >
                 {t("Match B")}
@@ -61,11 +71,15 @@ export default function ShotTypeDetails({
             <tr className="border-b border-slate-100 bg-slate-50 text-xs text-slate-500">
               <th className="px-3 py-2 text-center">{t("Saves")}</th>
               <th className="px-3 py-2 text-center">{t("Goals")}</th>
+              <th className="px-3 py-2 text-center">{t("Attempts")}</th>
               <th className="px-3 py-2 text-center">{t("Save %")}</th>
+              <th className="px-3 py-2 text-center">{t("Points")}</th>
 
               <th className="px-3 py-2 text-center">{t("Saves")}</th>
               <th className="px-3 py-2 text-center">{t("Goals")}</th>
+              <th className="px-3 py-2 text-center">{t("Attempts")}</th>
               <th className="px-3 py-2 text-center">{t("Save %")}</th>
+              <th className="px-3 py-2 text-center">{t("Points")}</th>
             </tr>
           </thead>
 
@@ -93,8 +107,16 @@ export default function ShotTypeDetails({
                     {statsA?.goals ?? 0}
                   </td>
 
+                  <td className="px-3 py-3 text-center text-slate-700">
+                    {statsA?.attempts ?? 0}
+                  </td>
+
                   <td className="px-3 py-3 text-center font-semibold text-blue-600">
                     {(statsA?.savePercentage ?? 0).toFixed(1)}%
+                  </td>
+
+                  <td className="px-3 py-3 text-center text-slate-700">
+                    {statsA?.points ?? 0}
                   </td>
 
                   <td className="px-3 py-3 text-center font-medium text-slate-700">
@@ -105,12 +127,52 @@ export default function ShotTypeDetails({
                     {statsB?.goals ?? 0}
                   </td>
 
+                  <td className="px-3 py-3 text-center text-slate-700">
+                    {statsB?.attempts ?? 0}
+                  </td>
+
                   <td className="px-3 py-3 text-center font-semibold text-violet-600">
                     {(statsB?.savePercentage ?? 0).toFixed(1)}%
+                  </td>
+
+                  <td className="px-3 py-3 text-center text-slate-700">
+                    {statsB?.points ?? 0}
                   </td>
                 </tr>
               );
             })}
+
+            <tr className="bg-slate-50/70">
+              <td className="px-5 py-3 font-semibold text-slate-700">
+                {t("Shot Out / Crossbar")}
+              </td>
+
+              <td className="px-3 py-3 text-center text-slate-400">—</td>
+              <td className="px-3 py-3 text-center text-slate-400">—</td>
+
+              <td className="px-3 py-3 text-center font-semibold text-slate-700">
+                {shotOutCountA}
+              </td>
+
+              <td className="px-3 py-3 text-center text-slate-400">—</td>
+
+              <td className="px-3 py-3 text-center font-semibold text-blue-600">
+                +{shotOutPointsA.toFixed(1)}
+              </td>
+
+              <td className="px-3 py-3 text-center text-slate-400">—</td>
+              <td className="px-3 py-3 text-center text-slate-400">—</td>
+
+              <td className="px-3 py-3 text-center font-semibold text-slate-700">
+                {shotOutCountB}
+              </td>
+
+              <td className="px-3 py-3 text-center text-slate-400">—</td>
+
+              <td className="px-3 py-3 text-center font-semibold text-violet-600">
+                +{shotOutPointsB.toFixed(1)}
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>

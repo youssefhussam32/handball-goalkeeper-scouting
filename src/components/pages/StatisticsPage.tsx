@@ -1,3 +1,4 @@
+
 import PageHeader from "../ui/PageHeader";
 
 import ActiveMatchCard from "../statistics/ActiveMatchCard";
@@ -56,6 +57,7 @@ export default function StatisticsPage() {
         savePercentage={statistics.savePercentage}
         saves={statistics.saves}
         goals={statistics.goals}
+        totalAttempts={statistics.totalShotAttempts}
       />
 
       <DifficultyBreakdown

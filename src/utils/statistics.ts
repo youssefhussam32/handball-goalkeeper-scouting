@@ -37,6 +37,7 @@ export interface StatisticsData {
   defensiveEvents: ScoutingEvent[];
   saves: number;
   goals: number;
+  totalShotAttempts: number;
   savePercentage: string;
   overallSuccessRate: string;
   shotStatistics: ShotStatistic[];
@@ -72,17 +73,32 @@ export function calculateStatistics(
     )
   );
 
-  const saves = defensiveEvents.filter(isSave).length;
+  // Independent Shot Out / Crossbar events.
+  const shotOutEvents = events.filter(
+    (event) => event.shotType === "Shot Out / Crossbar"
+  );
+
+  const shotOutCount = shotOutEvents.length;
+
+  const shotOutPoints = shotOutEvents.reduce(
+    (total, event) => total + event.points,
+    0
+  );
+
+  // Shot Out / Crossbar counts as a goalkeeper save.
+  const normalSaves = defensiveEvents.filter(isSave).length;
+  const saves = normalSaves + shotOutCount;
 
   const goals = defensiveEvents.filter(
     (event) => event.action === "Goal"
   ).length;
 
-  const defensiveAttempts = saves + goals;
+  // Includes Shot Out / Crossbar attempts.
+  const totalShotAttempts = saves + goals;
 
   const savePercentage =
-    defensiveAttempts > 0
-      ? ((saves / defensiveAttempts) * 100).toFixed(1)
+    totalShotAttempts > 0
+      ? ((saves / totalShotAttempts) * 100).toFixed(1)
       : "0.0";
 
   // Overall performance.
@@ -119,7 +135,6 @@ export function calculateStatistics(
 
   // Difficulty statistics.
   // Includes normal defensive shots AND Fastbreak Goalkeeper Saves.
-  // Older events without difficulty are treated as Medium.
   const difficultyEvents = events.filter(
     (event) =>
       defensiveShotTypes.includes(
@@ -165,18 +180,6 @@ export function calculateStatistics(
             : "0.0",
       };
     });
-
-  // Independent Shot Out / Crossbar statistics.
-  const shotOutEvents = events.filter(
-    (event) => event.shotType === "Shot Out / Crossbar"
-  );
-
-  const shotOutCount = shotOutEvents.length;
-
-  const shotOutPoints = shotOutEvents.reduce(
-    (total, event) => total + event.points,
-    0
-  );
 
   // Fastbreak Pass statistics.
   const fastbreakEvents = events.filter(
@@ -240,6 +243,7 @@ export function calculateStatistics(
     defensiveEvents,
     saves,
     goals,
+    totalShotAttempts,
     savePercentage,
     overallSuccessRate,
     shotStatistics,

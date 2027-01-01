@@ -1,4 +1,3 @@
-
 import InfoCard from "../ui/InfoCard";
 import { useLanguage } from "../../i18n/LanguageContext";
 
@@ -10,6 +9,7 @@ interface FastbreakBreakdownProps {
   unsuccessfulOutcomes: number;
   successRate: string;
   points: number;
+  playerPoints: number;
 }
 
 export default function FastbreakBreakdown({
@@ -20,6 +20,7 @@ export default function FastbreakBreakdown({
   unsuccessfulOutcomes,
   successRate,
   points,
+  playerPoints,
 }: FastbreakBreakdownProps) {
   const { t } = useLanguage();
 
@@ -71,6 +72,11 @@ export default function FastbreakBreakdown({
         <InfoCard
           label="Fastbreak Points"
           value={`${points > 0 ? "+" : ""}${points}`}
+        />
+
+        <InfoCard
+          label="Player Points"
+          value={`${playerPoints > 0 ? "+" : ""}${playerPoints}`}
         />
       </div>
 

@@ -19,7 +19,10 @@ import type {
   ShotDifficulty,
 } from "../../types/scouting";
 
-import { calculatePoints } from "../../utils/scoring";
+import {
+  calculatePoints,
+  calculatePlayerPoints,
+} from "../../utils/scoring";
 
 import {
   ScoutingContext,
@@ -713,7 +716,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     }
   };
 
-  // Record events using the Kaboria scoring system.
+  // Record events using separate goalkeeper and attacking-player scores.
   const recordEvent = async (
     shotType: ShotType,
     action: ScoutingAction,
@@ -742,7 +745,10 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       ? difficulty ?? "Medium"
       : undefined;
 
-    // Points are calculated using fixed Kaboria scoring rules.
+    // Calculate goalkeeper and attacking-player points separately.
+    const goalkeeperPoints = calculatePoints(shotType, action);
+    const attackingPlayerPoints = calculatePlayerPoints(shotType, action);
+
     const event: ScoutingEvent = {
       matchId: activeMatch.id,
       goalkeeperId: selectedGoalkeeper.id,
@@ -750,7 +756,8 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
       period: currentPeriod,
       shotType,
       action,
-      points: calculatePoints(shotType, action),
+      points: goalkeeperPoints,
+      playerPoints: attackingPlayerPoints,
       createdAt: Date.now(),
 
       ...(savedDifficulty
@@ -790,7 +797,7 @@ export function ScoutingProvider({ children }: PropsWithChildren) {
     await loadEvents();
   };
 
-  // Calculate statistics.
+  // Calculate goalkeeper statistics only.
   const totalPoints = events.reduce(
     (total, event) => total + event.points,
     0

@@ -1,4 +1,3 @@
-
 import PageHeader from "../ui/PageHeader";
 
 import ActiveMatchCard from "../statistics/ActiveMatchCard";
@@ -26,6 +25,11 @@ export default function StatisticsPage() {
   const statistics = calculateStatistics(
     events,
     positiveEvents
+  );
+
+  const playerPoints = events.reduce(
+    (total, event) => total + (event.playerPoints ?? 0),
+    0
   );
 
   return (
@@ -72,6 +76,7 @@ export default function StatisticsPage() {
         unsuccessfulOutcomes={statistics.unsuccessfulOutcomes}
         successRate={statistics.fastbreakSuccessRate}
         points={statistics.fastbreakPoints}
+        playerPoints={playerPoints}
       />
 
       <GoalkeeperShotBreakdown

@@ -15,6 +15,9 @@ export type ScoutingAction =
   | "Player Scores"
   | "Player Doesn't Score"
   | "Miss Pass"
+  | "Goalkeeper Saves"
+  | "Goalkeeper Assist"
+  | "Opponent Scored"
   | "Goalkeeper Scores"
   | "Goalkeeper Misses";
 
@@ -59,6 +62,7 @@ export interface ScoutingEvent {
   shotType: ShotType;
   action: ScoutingAction;
   points: number;
+  playerPoints?: number;
   createdAt: number;
   difficulty?: ShotDifficulty;
   shotOrigin?: ShotLocation;

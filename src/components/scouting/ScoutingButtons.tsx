@@ -82,9 +82,12 @@ const sections: ScoutingSection[] = [
   {
     type: "Fastbreak Pass",
     actions: [
+      { label: "GOALKEEPER SAVES", action: "Goalkeeper Saves" },
       { label: "PLAYER SCORES", action: "Player Scores" },
       { label: "NO SCORE", action: "Player Doesn't Score" },
       { label: "MISS PASS", action: "Miss Pass" },
+      { label: "GOALKEEPER ASSIST", action: "Goalkeeper Assist" },
+      { label: "OPPONENT SCORED", action: "Opponent Scored" },
     ],
   },
   {

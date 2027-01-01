@@ -20,7 +20,7 @@ const SCORING_RULES: Record<
 
   "6m": {
     Save: 3,
-    Goal: -3,
+    Goal: -1,
   },
 
   Wing: {
